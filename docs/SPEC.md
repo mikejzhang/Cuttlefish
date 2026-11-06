@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.7, October 2026.*
+*Version 0.8, November 2026.*
 
 ## 1. Summary
 
@@ -47,14 +47,14 @@ Because the lifecycle, verification rules, preview and approval are identical fo
 
 1. **Request.** The requester submits a bug report using the template (7.1).
 2. **Acknowledge.** They immediately see their ticket with status *Received*.
-3. **Triage.** The system decides whether the request is actionable (7.2).
+3. **Triage.** The system decides whether the request is actionable (7.2). An actionable ticket waits as *Queued* until the agent is free (7.4).
 4. **Specify.** The agent writes an acceptance test that reproduces the bug and fails on the current app (7.3). Status: *Specifying*.
 5. **Implement.** The agent changes app code until the acceptance test passes (7.4). Status: *Implementing*.
 6. **Verify.** The system confirms the change independently (7.5). Status: *Verifying*.
 7. **Preview.** A temporary copy of the app with the change is started. Status: *Preview ready*, with a link.
 8. **Decide.** The approver (the requester by default; see the approval modes in 7.7) tries the preview and either:
    - **Approves:** the owner gets a pull request ready to merge, or
-   - **Rejects** with a comment: the ticket returns to *Implementing* (the fix is wrong) or *Specifying* (the bug was misunderstood), with the comment as added context (7.7).
+   - **Rejects** with a comment: the ticket returns to *Implementing* (the fix is wrong) or *Specifying* (the bug was misunderstood), with the comment as added context. A comment that is neither goes to the owner to review (7.7).
 9. **Close.** The ticket ends in a final state (section 8), always with an explanation the requester can read.
 
 ## 6. Ultimate flow (later: feature requests)
@@ -81,6 +81,7 @@ The same flow, with these differences. Described here so v1 is designed with the
 
 ### 7.1 Request intake
 
+- **Requests are filed from a "Report a bug" button** added to the target app. It opens the intake form with *Page or URL* filled in from the page the requester was on. Tickets are then tracked in the Cuttlefish portal.
 - **Every request has a type.** v1 accepts only `bug`. Types are defined by configuration (template fields and triage rules), so adding `feature` later doesn't change the intake system.
 - The bug template has these fields:
   - **Title** (required)
@@ -124,14 +125,19 @@ Every ticket gets exactly one outcome:
 - Every ticket's work happens in its own isolated environment. A failed or misbehaving attempt can't affect other tickets or the real app.
 - Each ticket has a **maximum number of attempts** and a **maximum spend**. When either is reached, it moves to *Failed*, with a summary of what was tried.
 - **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit (7.7).
-- **Tickets are worked on one at a time.** Requests wait in a first-in, first-out queue; only one ticket is in *Specifying*, *Implementing* or *Verifying* at once.
+- **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing* or *Verifying* at once, or being rebased and re-verified after approval (7.7).
+  - Whenever a ticket needs the agent, it enters *Queued*: after triage, after a rejection, when the owner sends a *Needs owner* ticket back or retries a *Failed* one, and after approval. If the agent is free, it's picked up at once.
+  - The queue is first in, first out, ordered by when the ticket joined the queue. A ticket returning after a rejection goes to the back.
+  - Triage is not part of the queue. It is a single quick step, so new reports are triaged right away.
 
 ### 7.4a Needs owner (blocked fix)
 
 Some real bugs can't be fixed within the rules in 7.4. For example, an existing test asserts the buggy behaviour, or the fix needs a schema or configuration change. Instead of using up its budget and ending as *Failed*, the agent may stop early and move the ticket to *Needs owner*.
 
 - **Evidence is required.** The agent must name the specific existing test that asserts the buggy behaviour, or the specific schema or configuration change that is needed. A *Needs owner* claim without that evidence is not accepted, and the agent carries on implementing.
-- The owner sees the evidence and decides what to do: for example, fix it by hand, change the test, or close the ticket.
+- The owner sees the evidence and decides what to do:
+  - **Send it back to *Implementing*** with a note, for example after changing the blocking test. The ticket's remaining attempts and spend carry over.
+  - **Close it** (*Cancelled*), for example after fixing it by hand, with a note pointing to their change.
 - The requester sees a plain-language explanation that the fix needs the developer.
 - Because this state is an easy way out, the evaluation measures how often it is used wrongly (section 10).
 
@@ -186,10 +192,12 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 - **Reject:** a comment is required. The system classifies the comment:
   - **"The fix is wrong"** (the right bug, but it isn't fixed properly): the ticket returns to *Implementing* with the comment. The acceptance test stays frozen.
   - **"You misunderstood the bug"** (the test captures the wrong behaviour): the ticket returns to *Specifying*, and the agent writes a new acceptance test, which must fail on the original code (7.3).
+  - **Anything else** (for example a new request, a problem with the preview itself, or a comment too vague to act on): the ticket stays in *Preview ready* and is flagged for the owner. The requester is told the owner will review their comment. The owner decides what happens next: treat it as one of the two rejections above, or dismiss it so the requester can decide again.
   - The classification and its reason are recorded on the timeline, and the owner can override it.
-- After a set number of rejections (default: 2), whichever route they took, the ticket becomes *Rejected (final)* and is flagged for the owner.
+- After a set number of rejections (default: 2), whichever route they took, the ticket becomes *Rejected (final)* and is flagged for the owner. A comment classified as *anything else* doesn't count unless the owner reclassifies it as one of the two rejections.
 - Nothing is merged or deployed unless the owner merges the pull request.
 - **Cuttlefish tracks the pull request after approval.** When the owner merges it, the ticket becomes *Merged*. When the owner closes it unmerged, the ticket becomes *Not merged*, with the owner's reason if one is given.
+- **After the pull request is created, keeping it current is the target app's CI's job,** the same as for any pull request (13.1). Other changes may merge before the owner merges this one, causing a merge conflict, or a combination that breaks even though each change passed on its own. Cuttlefish does not re-verify after approval. The owner handles a failing or conflicting Cuttlefish pull request like any other: fix it, or close it (*Not merged*). Because the pull request includes the acceptance test, the app's CI keeps guarding against the bug returning.
 
 ### 7.8 Activity timeline
 
@@ -201,31 +209,47 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 - See and filter all tickets by status and type, with stale tickets badged (7.7).
 - Override triage.
 - Cancel any ticket in progress.
-- Pause the pipeline. New requests are still accepted and queued.
+- Pause the pipeline. New requests are still accepted and queued, but Cuttlefish does no automated work:
+  - A ticket in progress finishes its current step, stops, and resumes from there when the pipeline is unpaused.
+  - Approvals made during a pause are recorded. The rebase, re-run of checks and pull request (7.7) happen once unpaused.
+- Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset. Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
 - Configure attempt limits, spend limits, preview expiry, the rejection limit, the approval mode, the approval timeout and the large-change threshold.
 - Approve or reject tickets in *Expired, no response* on the requester's behalf.
+- Resolve rejection comments flagged as neither "fix is wrong" nor "misunderstood the bug" (7.7).
 
 ## 8. Ticket states
 
-The same states apply to every request type. Feature requests later add one state, *Awaiting scope approval*, between *Triaging* and *Specifying*.
+The same states apply to every request type. Feature requests later add one state, *Awaiting scope approval*, between *Triaging* and *Queued*.
 
 ```
-Received → Triaging → Specifying → Implementing ⇄ Verifying → Preview ready → (Approve: rebase + re-verify) → Approved → Merged
-              │            │             │                          │                      │                       └→ Not merged
-              │            │             │                          │                      │
-              ├→ Duplicate └→ Needs      ├→ Failed                  │                      └→ Implementing or Needs owner
-              ├→ Needs more info  more info                         │                         (conflict or failed check)
-              └→ Out of scope            └→ Needs owner             └→ (Reject) → Implementing  ("fix is wrong")
-                                            (with evidence)                     or Specifying   ("misunderstood the bug")
-                                                                                or Rejected (final)
-                                                                    └→ (no decision in 7 days) → Expired, no response
-                                                                                                  (owner decides)
+Main path:
+  Received → Triaging → Queued → Specifying → Implementing ⇄ Verifying → Preview ready
+           → (approved) → Queued → (rebase + re-verify) → Approved → Merged
+
+Other exits:
+  Triaging              → Duplicate | Needs more info | Out of scope
+  Needs more info       → Triaging                        (requester resubmits, 7.2)
+  Specifying            → Needs more info                 (no failing test within the attempt limit)
+  Implementing          → Failed                          (attempt or spend limit)
+                        → Needs owner                     (with evidence)
+  Preview ready         → Queued → Implementing           (rejected: "fix is wrong")
+                        → Queued → Specifying             (rejected: "misunderstood the bug")
+                        → Rejected (final)                (rejection limit reached)
+                        → stays Preview ready             (anything else; owner flagged)
+                        → Expired, no response            (no decision in 7 days)
+  Expired, no response  → as Preview ready                (owner approves or rejects)
+  (rebase + re-verify)  → Queued → Implementing | Needs owner   (conflict or failed check)
+  Approved              → Not merged                      (owner closes the pull request)
+  Needs owner           → Queued → Implementing           (owner sends it back)
+                        → Cancelled
+  Failed                → Queued → Implementing           (owner retries)
 
 Any state before Approved → Cancelled (by the owner)
 ```
 
-- **Final states:** *Merged*, *Not merged*, *Cancelled*, *Failed*, *Rejected (final)*, *Duplicate*, *Out of scope*, and *Needs more info* once its resubmission limit is reached (7.2). Every final state carries an explanation the requester can read.
+- **Final states:** *Merged*, *Not merged*, *Cancelled*, *Failed* (unless the owner retries it, 7.9), *Rejected (final)*, *Duplicate*, *Out of scope*, and *Needs more info* once its resubmission limit is reached (7.2). Every final state carries an explanation the requester can read.
 - **Waiting on a person, not final:** *Needs more info* (before the limit), *Needs owner* and *Expired, no response*.
+- **Waiting on the agent:** *Queued* (7.4). It shows which stage the ticket is waiting for, for example "Queued, to implement".
 - Every state change is recorded with a timestamp and a reason.
 - After a system restart, in-progress tickets resume from their last completed state. Work is never silently lost.
 - **Spend is recorded per model call, as each call happens,** not when a stage completes. Spend from an interrupted stage still counts toward the ticket's limit, so a crash can't reset or get around it.
@@ -338,6 +362,7 @@ The target app must be:
 - **Deterministic:** tests give the same result every time, using seed data, with no dependence on the current time or randomness.
 - **Fast:** the full test suite runs in under about 2 minutes, since it runs on every attempt.
 - **Free of paid external services on its main paths,** or with those services mocked, so tests stay reliable and cheap.
+- **Covered by CI:** the full test suite and lint and type checks run on every pull request, so pull requests stay checked after approval (7.7).
 
 Options considered and set aside:
 - **An existing personal project with paid AI APIs:** tests would be slow, costly and unpredictable.
@@ -371,7 +396,9 @@ Measure first, then fix the limit.
 
 ### 13.5 Decide first (prerequisite)
 
-- **What exactly the target app will be, and which group will use it** (13.1). This has to be decided before any Cuttlefish work, not after the eval: the planted bugs, referee tests, hidden regression tests and seed data all live in the target app, so there is no eval without it.
+- **The target app's stack:** language, framework, test runners and how it starts. Cuttlefish's sandbox, checks (7.5), previews (7.6) and login reuse (7.1) all depend on it, so it is decided before any Cuttlefish work.
+- **Development starts against a small stand-in app** on that same stack: a few features, a test suite, CI and seed data, with a handful of hand-planted bugs to drive the pipeline. It is a development aid, not the reported evaluation.
+- **The real target app and the group that uses it (13.1) are decided and built once a Cuttlefish prototype works,** before the first full eval and the beta (13.2). The planted bugs, referee tests, hidden regression tests and seed data all live in the target app, so there is no reported evaluation without it.
 
 ### 13.6 Deferred until the first full eval
 
