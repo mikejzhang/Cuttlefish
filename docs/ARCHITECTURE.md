@@ -85,7 +85,7 @@ Cuttlefish is a **workflow that contains agents** ([ADR-0004](adr/0004-two-layer
 
 - **One module owns every transition.** The allowed transitions in section 8 are written as a table in code. A single function, `transition(ticket, to_state, reason, actor)`, checks the move is allowed and, **in one database transaction**, updates the ticket, inserts a row in `ticket_transitions` and inserts a timeline event. An illegal move raises an error. No other code changes `tickets.state`.
 - **Request types are configuration.** Each type (v1: `bug`) is a versioned file in the repo describing its intake fields and triage rules. The lifecycle has no type-specific branches. Adding `feature` means adding a file, the *Awaiting scope approval* state and the scope gate (section 6).
-- **The queue is the *Queued* state.** A queued ticket stores which stage it is waiting for (`Specifying`, `Implementing` or `Re-verify`) and when it joined the queue. The worker claims the oldest one with `SELECT … FOR UPDATE SKIP LOCKED`, so a ticket can never be claimed twice.
+- **The queue is the *Queued* state.** A queued ticket stores which stage it is waiting for (`Specifying`, `Implementing` or `Re-verifying`) and when it joined the queue. The worker claims the oldest one with `SELECT … FOR UPDATE SKIP LOCKED`, so a ticket can never be claimed twice.
 - **Timers are rows, not sleeping code.** Preview expiry, the approval timeout and stale badges are stored as deadlines and checked by a periodic job, so a restart never loses them.
 
 ### 4.2 Inner layer: agent stages
@@ -114,7 +114,7 @@ implement_graph:  model ⇄ tools  →  verify (4 checks, plain code)  → (all 
 ### 4.4 Pause and cancel (7.9)
 
 - The owner's **pause** flag and **cancel** requests are rows in Postgres. The harness checks them **before every node**. If set, the run stops cleanly after the current step; the checkpoint is already saved.
-- On unpause, paused runs resume from their checkpoint and the queue starts again. Approvals made during a pause stay *Queued* for re-verify until then.
+- On unpause, paused runs resume from their checkpoint and the queue starts again. Approvals made during a pause stay *Queued*, waiting for *Re-verifying*, until then.
 - Timers keep running while paused: previews still expire and approval timeouts still fire, because those are not agent work.
 
 ## 5. The agent harness and model calls
@@ -228,7 +228,7 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | Implement ⇄ Verify (7.4, 7.5) | `implement_graph`; commit after each change; verify runs the 4 checks | Worker, sandbox |
 | Preview (7.6) | Preview container started; link on the ticket | Worker, Traefik |
 | Decide (7.7) | Approve, reject (classified), or owner review | Portal, API |
-| Re-verify (7.7) | API fetches latest code into the mirror → *Queued, to re-verify* → rebase and 4 checks | API, worker |
+| Re-verify (7.7) | API fetches latest code into the mirror → *Queued, to re-verify* → *Re-verifying*: rebase and the 4 checks | API, worker |
 | Approved (7.7) | API pushes the branch and opens the PR with summary, test, links, cost and large-change flag | API, GitHub |
 | Close (7.7) | Webhook → *Merged* or *Not merged* | API |
 

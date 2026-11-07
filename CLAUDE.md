@@ -7,13 +7,14 @@ Cuttlefish lets a web app change itself from user requests: an AI agent turns ea
 - [docs/SPEC.md](docs/SPEC.md): what the product does. The source of truth for behaviour; section numbers like "7.4" refer to it.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the system is built.
 - [docs/adr/](docs/adr/README.md): why each major decision was made.
+- [docs/PLAN.md](docs/PLAN.md): the build plan, the current milestone and its tasks.
 - [docs/target-app-contract.md](docs/target-app-contract.md): what a target app must provide (`.cuttlefish.yml`).
 
 Read the sections relevant to your task before changing code, not the whole set.
 
 ## Status
 
-Docs only so far. No code yet. Planned layout (ARCHITECTURE.md section 13):
+Docs only so far. No code yet. Current milestone and tasks: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
 
 ```
 cuttlefish/   Python: API, worker, lifecycle, harness, sandbox, previews

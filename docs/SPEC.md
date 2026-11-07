@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.8, November 2026.*
+*Version 0.9, November 2026.*
 
 ## 1. Summary
 
@@ -125,7 +125,7 @@ Every ticket gets exactly one outcome:
 - Every ticket's work happens in its own isolated environment. A failed or misbehaving attempt can't affect other tickets or the real app.
 - Each ticket has a **maximum number of attempts** and a **maximum spend**. When either is reached, it moves to *Failed*, with a summary of what was tried.
 - **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit (7.7).
-- **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing* or *Verifying* at once, or being rebased and re-verified after approval (7.7).
+- **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing*, *Verifying* or *Re-verifying* (7.7) at once.
   - Whenever a ticket needs the agent, it enters *Queued*: after triage, after a rejection, when the owner sends a *Needs owner* ticket back or retries a *Failed* one, and after approval. If the agent is free, it's picked up at once.
   - The queue is first in, first out, ordered by when the ticket joined the queue. A ticket returning after a rejection goes to the back.
   - Triage is not part of the queue. It is a single quick step, so new reports are triaged right away.
@@ -180,7 +180,7 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 
 **Approving and rejecting:**
 
-- **Approve:** before the pull request is created, the change is **rebased onto the latest app code and every check in 7.5 runs again**, because approval may come days after the preview was made and other changes may have merged since.
+- **Approve:** before the pull request is created, the ticket moves to *Re-verifying*: the change is **rebased onto the latest app code and every check in 7.5 runs again**, because approval may come days after the preview was made and other changes may have merged since.
   - If the rebase conflicts or a check fails, the ticket returns to *Implementing*, or to *Needs owner* (7.4a) if it can't be resolved within the rules.
   - If everything passes, the ticket becomes *Approved*. The owner receives a pull request containing:
     - the code change,
@@ -224,7 +224,7 @@ The same states apply to every request type. Feature requests later add one stat
 ```
 Main path:
   Received → Triaging → Queued → Specifying → Implementing ⇄ Verifying → Preview ready
-           → (approved) → Queued → (rebase + re-verify) → Approved → Merged
+           → (approved) → Queued → Re-verifying → Approved → Merged
 
 Other exits:
   Triaging              → Duplicate | Needs more info | Out of scope
@@ -238,7 +238,7 @@ Other exits:
                         → stays Preview ready             (anything else; owner flagged)
                         → Expired, no response            (no decision in 7 days)
   Expired, no response  → as Preview ready                (owner approves or rejects)
-  (rebase + re-verify)  → Queued → Implementing | Needs owner   (conflict or failed check)
+  Re-verifying          → Queued → Implementing | Needs owner   (rebase conflict or failed check)
   Approved              → Not merged                      (owner closes the pull request)
   Needs owner           → Queued → Implementing           (owner sends it back)
                         → Cancelled
