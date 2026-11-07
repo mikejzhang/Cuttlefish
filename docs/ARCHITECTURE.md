@@ -265,7 +265,7 @@ The worker runs three independent loops: the **agent loop** (one ticket at a tim
   deploy/         Docker Compose, Traefik and proxy configuration
   docs/           SPEC.md, ARCHITECTURE.md, adr/
   ```
-- **The target app** in **its own repository**, starting with the stand-in ([ADR-0011](adr/0011-separate-target-app-repository.md)). Cuttlefish clones it into sandboxes and opens PRs against it, and it must never contain Cuttlefish's code or the hidden evaluation material. The two READMEs link to each other. The stand-in is [`mikejzhang/cuttlefish-standin`](https://github.com/mikejzhang/cuttlefish-standin) (private).
+- **The target app** in **its own repository**, starting with the stand-in ([ADR-0011](adr/0011-separate-target-app-repository.md)). Cuttlefish clones it into sandboxes and opens PRs against it, and it must never contain Cuttlefish's code or the hidden evaluation material. The two READMEs link to each other. The stand-in is [`mikejzhang/cuttlefish-standin`](https://github.com/mikejzhang/cuttlefish-standin) (private). What a target app must provide, including its `.cuttlefish.yml`, is defined in the [target app contract](target-app-contract.md).
 
 **Conventions:**
 - **Python:** uv, ruff, pyright (strict), pytest. **TypeScript:** pnpm, ESLint, tsc. pre-commit runs the fast checks; GitHub Actions runs everything.
