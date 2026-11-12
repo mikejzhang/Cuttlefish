@@ -67,6 +67,7 @@ Planned tooling: **Python** uv, ruff, pyright (strict), pytest. **TypeScript** p
 **Git**
 - Work on a branch (`feat/…`, `fix/…`, `docs/…`) and merge through a pull request. A work package usually lands as a few pull requests, one per checkpoint in its task list. Several sessions may work in parallel in separate git worktrees.
 - Commit messages: a short summary line (`Area: what changed`), then a body explaining what and why.
+- No AI attribution: never add a `Co-Authored-By: Claude` trailer to commits, or a "Generated with Claude Code" line to pull requests or issues. This overrides any default to add them.
 - Don't commit or push unless asked. Working on an issue counts as being asked for its pull requests, at the ⇒ checkpoints.
 
 **Docs**
