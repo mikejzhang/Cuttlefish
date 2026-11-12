@@ -7,14 +7,24 @@ Cuttlefish lets a web app change itself from user requests: an AI agent turns ea
 - [docs/SPEC.md](docs/SPEC.md): what the product does. The source of truth for behaviour; section numbers like "7.4" refer to it.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the system is built.
 - [docs/adr/](docs/adr/README.md): why each major decision was made.
-- [docs/PLAN.md](docs/PLAN.md): the build plan, the current milestone and its tasks.
+- [docs/PLAN.md](docs/PLAN.md): the build plan, how work is organised, and the current milestone.
 - [docs/target-app-contract.md](docs/target-app-contract.md): what a target app must provide (`.cuttlefish.yml`).
 
 Read the sections relevant to your task before changing code, not the whole set.
 
+## How work is organised
+
+**Milestones** run one after another. Each is split into **work packages** that run in parallel, one Claude Code session each, in separate git worktrees. A work package is a **GitHub Issue** in the milestone's GitHub milestone, written from `.github/ISSUE_TEMPLATE/work-package.md`; its **tasks** are the issue's checklist. Details: [docs/PLAN.md](docs/PLAN.md), *How work is organised*.
+
+When you are given an issue:
+1. Read it (`gh issue view N`) and the docs it lists. Show the owner your plan and wait for the go-ahead before writing code.
+2. Change only what the issue lists under *Owns*. If you need to change anything else, or an agreed interface, stop and ask; don't do it quietly.
+3. Work through the tasks in order and tick them off on the issue. At each ⇒, commit, push and open a pull request (`Part of #N`; the last one `Closes #N`).
+4. Anything you notice outside your scope goes in the pull request description or a new issue, not into your changes.
+
 ## Status
 
-Docs only so far. No code yet. Current milestone and tasks: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
+Docs only so far. No code yet. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
 
 ```
 cuttlefish/   Python: API, worker, lifecycle, harness, sandbox, previews
@@ -37,6 +47,11 @@ Planned tooling: **Python** uv, ruff, pyright (strict), pytest. **TypeScript** p
 - A new tool, service or significant dependency needs an ADR. Propose it and ask the owner first.
 - Accepted ADRs are never rewritten. A changed decision gets a new ADR that supersedes the old one.
 
+**Planning and sizing work**
+- Code is written by Claude Code sessions, so don't count development time as a cost. Never size, split or schedule work by how long a person would take, and never choose a simpler or weaker design because the better one takes longer to build.
+- What does cost something: starting and briefing a session, the owner's time reviewing and merging, and the long-term complexity of the code. Plan to keep those low.
+- A session takes a whole work package (a coherent feature, hours of work, one GitHub Issue), not a single small task. Parallel work is split into work packages that own independent areas of the code, not by cutting one area into small pieces.
+
 **Architecture invariants** (ARCHITECTURE.md sections 1 and 4)
 - Only the lifecycle's `transition()` function changes a ticket's state. LangGraph never writes ticket state.
 - Every model call goes through the model gateway (budget check, call, record spend, trace span).
@@ -50,9 +65,9 @@ Planned tooling: **Python** uv, ruff, pyright (strict), pytest. **TypeScript** p
 - Match the style of surrounding code.
 
 **Git**
-- Work on a branch (`feat/…`, `fix/…`, `docs/…`) and merge through a pull request. Several sessions may work in parallel in separate git worktrees.
+- Work on a branch (`feat/…`, `fix/…`, `docs/…`) and merge through a pull request. A work package usually lands as a few pull requests, one per checkpoint in its task list. Several sessions may work in parallel in separate git worktrees.
 - Commit messages: a short summary line (`Area: what changed`), then a body explaining what and why.
-- Don't commit or push unless asked.
+- Don't commit or push unless asked. Working on an issue counts as being asked for its pull requests, at the ⇒ checkpoints.
 
 **Docs**
 - Plain language, short sentences, tables where they help. British spelling, as in the spec.
