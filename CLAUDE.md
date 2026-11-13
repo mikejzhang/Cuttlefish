@@ -14,7 +14,7 @@ Read the sections relevant to your task before changing code, not the whole set.
 
 ## How work is organised
 
-**Milestones** run one after another. Each is split into **work packages** that run in parallel, one Claude Code session each, in separate git worktrees. A work package is a **GitHub Issue** in the milestone's GitHub milestone, written from `.github/ISSUE_TEMPLATE/work-package.md`; its **tasks** are the issue's checklist. Details: [docs/PLAN.md](docs/PLAN.md), *How work is organised*.
+**Milestones** run one after another. Each is split into **work packages** that run in parallel, one Claude Code session each, in separate git worktrees. A work package is a **GitHub Issue** in the milestone's GitHub milestone, written from `.github/ISSUE_TEMPLATE/work-package.md`; its **tasks** are the issue's checklist. Details: [docs/PLAN.md](docs/PLAN.md), *How work is organised*. Each milestone is planned by the owner running `/plan-milestone N` in a fresh session.
 
 When you are given an issue:
 1. Read it (`gh issue view N`) and the docs it lists. Show the owner your plan and wait for the go-ahead before writing code.
@@ -65,7 +65,7 @@ Planned tooling: **Python** uv, ruff, pyright (strict), pytest. **TypeScript** p
 - Match the style of surrounding code.
 
 **Git**
-- Work on a branch (`feat/…`, `fix/…`, `docs/…`) and merge through a pull request. A work package usually lands as a few pull requests, one per checkpoint in its task list. Several sessions may work in parallel in separate git worktrees.
+- Every change, docs included, goes on a branch (`feat/…`, `fix/…`, `docs/…`) and merges through a pull request; nothing is committed straight to `main`. A work package usually lands as a few pull requests, one per checkpoint in its task list. Several sessions may work in parallel in separate git worktrees.
 - Commit messages: a short summary line (`Area: what changed`), then a body explaining what and why.
 - No AI attribution: never add a `Co-Authored-By: Claude` trailer to commits, or a "Generated with Claude Code" line to pull requests or issues. This overrides any default to add them.
 - Don't commit or push unless asked. Working on an issue counts as being asked for its pull requests, at the ⇒ checkpoints.

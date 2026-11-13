@@ -26,17 +26,18 @@ v1
 
 ### Running a work package
 
-1. **Before starting** (in a planning session): the issue is written from the template, with its goal, the docs to read, the code it owns, the code it must not touch, the interfaces it shares with other packages, the tasks and "done when". Docs it depends on are **committed and pushed**, because a new worktree only contains what is committed.
+1. **Before starting, the milestone is planned** with `/plan-milestone N` (`.claude/skills/plan-milestone/`), in a fresh session started from an up-to-date `main`. The session splits the milestone into work packages, agrees the interfaces between them, and shows the owner the plan. The PLAN.md changes go through a pull request; once it has merged, the session creates the GitHub milestone and one issue per work package from the [template](../.github/ISSUE_TEMPLATE/work-package.md). Issues come last, so they never point at an unmerged plan, and new worktrees branch from a `main` that already has it.
 2. **Start a session in its own worktree** and point it at the issue:
    ```bash
-   git -C ~/Projects/Cuttlefish worktree add ../Cuttlefish-sandbox -b feat/m2-sandbox
+   git -C ~/Projects/Cuttlefish fetch
+   git -C ~/Projects/Cuttlefish worktree add ../Cuttlefish-sandbox -b feat/m2-sandbox origin/main
    cd ~/Projects/Cuttlefish-sandbox && claude
    > Work on issue #N. Read it and the docs it lists, show me your plan, then wait.
    ```
-   CLAUDE.md loads automatically; the session reads the issue with `gh issue view N`.
+   CLAUDE.md loads automatically; the session reads the issue with `gh issue view N`. Each worktree needs its own install (`uv sync`, later `pnpm install`), because ignored folders such as `.venv` aren't shared. When a pull request merges on GitHub, `git fetch` (from any folder) and `git rebase origin/main` bring it into a worktree that needs it.
 3. **The session works through the checklist,** ticking tasks off on the issue. At each ⇒ it opens a pull request from its own branch (`feat/m1-setup`, `feat/m1-lifecycle`), marked `Part of #N`; the last says `Closes #N`. CI must pass and the owner reviews each one. If the previous pull request hasn't merged yet, the session branches from it and keeps working.
 4. **Staying in scope:** a session changes only what its issue lists under *Owns*. Shared files are the exception: `pyproject.toml` and `uv.lock` (add only what you need; on conflict, rebase and re-run `uv lock`), and the Commands section of CLAUDE.md (add only your own commands). Changing anything else, or an agreed interface, needs the owner's agreement first.
-5. **When a milestone ends:** its section here shrinks to a short summary with anything learned, the next milestone is described in detail, and its GitHub milestone and issues are created.
+5. **When a milestone ends:** the owner runs `/plan-milestone` for the next one (step 1). Planning can start while the last pull request of the current milestone is still open, once the interfaces it builds on have merged. Finished worktrees are removed with `git worktree remove`.
 
 ## Milestones
 
@@ -75,7 +76,9 @@ The core everything else builds on: a Python project with its tooling and CI, a 
 | Package | Repository | Owns |
 | --- | --- | --- |
 | **Core foundations** | Cuttlefish | `cuttlefish/` (the whole Python project), `deploy/compose.dev.yml`, `.github/workflows/` |
-| **Stand-in phase 1** | cuttlefish-standin | The stand-in repository; its brief is `docs/BRIEF.md` there |
+| **Stand-in phase 1** | cuttlefish-standin | The stand-in repository; its brief is `docs/BRIEF.md` there. **Done** ([stand-in #3](https://github.com/mikejzhang/cuttlefish-standin/issues/3)). |
+
+Stand-in phase 2, a milestone 2 package, started early, during milestone 1, because it needs nothing from Cuttlefish ([stand-in #6](https://github.com/mikejzhang/cuttlefish-standin/issues/6)).
 
 ### Core foundations: module layout
 
@@ -124,9 +127,11 @@ Each outline names its work packages. Their owned code and the interfaces betwee
 - **Harness:** the model gateway (budget check, call, spend record, trace span) with a scripted fake model; the `model ⇄ tools` loop as a LangGraph subgraph; `specify_graph` and `implement_graph` with the Postgres checkpointer; resume after a crash.
 - **Sandbox:** sandbox containers built from the stand-in's `.cuttlefish.yml`, running its commands with no network and read-only protected paths; the harness tools; the diff check; commit-per-step working copies.
 - **Portal:** FastAPI endpoints, the React portal (ticket list, ticket page, timeline), the Report-a-bug button, login through a signed token, redaction at intake.
-- **Stand-in phase 2:** features 3–7 (stand-in repository).
+- **Stand-in phase 2:** features 3–7 (stand-in repository). Started early, during milestone 1: [stand-in #6](https://github.com/mikejzhang/cuttlefish-standin/issues/6).
 
 *Ends with* a scripted fake model "fixing" a planted bug in the stand-in inside a real sandbox, a killed worker resuming from its last step, and a report submitted through the button and followed in the portal.
+
+*For planning:* this is the first milestone with several Cuttlefish sessions at once. Local Postgres (and any other service) must take its port, database name and Compose project name from settings, so two worktrees can run side by side.
 
 ### 3. First real fix, measured
 - **Agent:** a command-line entry point that runs triage, specify, implement and verify with the real model; prompts for each stage; tool output limits.
