@@ -1,9 +1,225 @@
 """SQLAlchemy models. Alembic reads `Base.metadata` from here.
 
-The first tables (`tickets`, `ticket_transitions`, `timeline_events`, `model_calls`,
-`settings`) arrive with task 1.5.
+The tables from ARCHITECTURE.md section 7 that milestone 1 needs. Others
+(acceptance tests, rejections, previews, pull requests, screenshots, users) come with
+the milestones that use them.
+
+Only `cuttlefish.lifecycle.transitions` writes `Ticket.state`, `queued_for`,
+`queued_at` and the counters.
 """
 
-from cuttlefish.db.base import Base
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any
 
-__all__ = ["Base"]
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from cuttlefish.db.base import Base
+from cuttlefish.lifecycle.states import Actor, Stage, State
+
+__all__ = [
+    "ApprovalMode",
+    "Base",
+    "ModelCall",
+    "OwnerSettings",
+    "Ticket",
+    "TicketTransition",
+    "TimelineEvent",
+    "Visibility",
+]
+
+
+class Visibility(StrEnum):
+    """Who sees a timeline event (7.8). Requester events are shown to the owner too."""
+
+    REQUESTER = "requester"
+    OWNER = "owner"
+
+
+class ApprovalMode(StrEnum):
+    """Who approves a preview (7.7)."""
+
+    REQUESTER_CONFIRMS = "requester_confirms"
+    OWNER_ALONE = "owner_alone"
+    EITHER = "either"
+
+
+def _values(enum: type[StrEnum]) -> list[str]:
+    return [member.value for member in enum]
+
+
+def _text_enum[E: StrEnum](enum: type[E], name: str) -> Enum:
+    """Store an enum as its value in a text column with a CHECK constraint.
+
+    Not a native Postgres enum: adding a value (a new state) is then a plain
+    constraint change in a migration, not an `ALTER TYPE`.
+    """
+    return Enum(
+        enum,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=32,
+        values_callable=_values,
+        validate_strings=True,
+    )
+
+
+_Timestamp = DateTime(timezone=True)
+_Money = Numeric(12, 6)
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    request_type: Mapped[str] = mapped_column(String(50))
+    request_type_version: Mapped[int]
+    intake: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+    state: Mapped[State] = mapped_column(_text_enum(State, "state"))
+    queued_for: Mapped[Stage | None] = mapped_column(_text_enum(Stage, "queued_for"))
+    queued_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+
+    triage_reason: Mapped[str | None] = mapped_column(Text)
+    duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
+
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    rejections: Mapped[int] = mapped_column(server_default="0")
+    resubmissions: Mapped[int] = mapped_column(server_default="0")
+    spend_limit_usd: Mapped[Decimal] = mapped_column(_Money)
+    base_commit: Mapped[str | None] = mapped_column(String(64))
+
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    transitions: Mapped[list[TicketTransition]] = relationship(
+        back_populates="ticket", order_by="TicketTransition.id", lazy="raise"
+    )
+    timeline: Mapped[list[TimelineEvent]] = relationship(
+        back_populates="ticket", order_by="TimelineEvent.id", lazy="raise"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "(state = 'queued') = (queued_for IS NOT NULL AND queued_at IS NOT NULL)",
+            name="queued_has_stage",
+        ),
+        CheckConstraint(
+            "attempts >= 0 AND rejections >= 0 AND resubmissions >= 0",
+            name="counters_not_negative",
+        ),
+        # The queue: the oldest queued ticket first (7.4).
+        Index("ix_tickets_queue", "queued_at", postgresql_where="state = 'queued'"),
+        Index("ix_tickets_state", "state"),
+    )
+
+
+class TicketTransition(Base):
+    """Every state change: from, to, reason, actor and time (spec section 8)."""
+
+    __tablename__ = "ticket_transitions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    # None for the first row, when the ticket is created in Received.
+    from_state: Mapped[State | None] = mapped_column(_text_enum(State, "from_state"))
+    to_state: Mapped[State] = mapped_column(_text_enum(State, "to_state"))
+    queued_for: Mapped[Stage | None] = mapped_column(_text_enum(Stage, "queued_for"))
+    actor: Mapped[Actor] = mapped_column(_text_enum(Actor, "actor"))
+    reason: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    ticket: Mapped[Ticket] = relationship(back_populates="transitions", lazy="raise")
+
+    __table_args__ = (Index("ix_ticket_transitions_ticket_id", "ticket_id"),)
+
+
+class TimelineEvent(Base):
+    """A step on a ticket's activity timeline (7.8)."""
+
+    __tablename__ = "timeline_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(50))
+    visibility: Mapped[Visibility] = mapped_column(_text_enum(Visibility, "visibility"))
+    message: Mapped[str] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    ticket: Mapped[Ticket] = relationship(back_populates="timeline", lazy="raise")
+
+    __table_args__ = (Index("ix_timeline_events_ticket_id", "ticket_id"),)
+
+
+class ModelCall(Base):
+    """One model call and its cost, written as soon as it returns (section 8, 5).
+
+    Written by the model gateway (milestone 2). A ticket's spend is the sum of its rows.
+    """
+
+    __tablename__ = "model_calls"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    stage: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cache_read_tokens: Mapped[int] = mapped_column(server_default="0")
+    cache_write_tokens: Mapped[int] = mapped_column(server_default="0")
+    cost_usd: Mapped[Decimal] = mapped_column(_Money)
+    duration_ms: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    __table_args__ = (Index("ix_model_calls_ticket_id", "ticket_id"),)
+
+
+class OwnerSettings(Base):
+    """Owner configuration (7.9) and the pause flag. Exactly one row, with id 1.
+
+    Defaults are the spec's where it gives one. Attempts have no spec default; 3 is a
+    starting guess. The per-ticket spend limit starts at $2 (13.3).
+    """
+
+    __tablename__ = "settings"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default="1")
+    paused: Mapped[bool] = mapped_column(server_default="false")
+    attempt_limit: Mapped[int] = mapped_column(server_default="3")
+    rejection_limit: Mapped[int] = mapped_column(server_default="2")
+    resubmission_limit: Mapped[int] = mapped_column(server_default="2")
+    ticket_spend_limit_usd: Mapped[Decimal] = mapped_column(_Money, server_default="2")
+    preview_expiry_hours: Mapped[int] = mapped_column(server_default="72")
+    approval_mode: Mapped[ApprovalMode] = mapped_column(
+        _text_enum(ApprovalMode, "approval_mode"),
+        server_default=ApprovalMode.REQUESTER_CONFIRMS.value,
+    )
+    approval_timeout_days: Mapped[int] = mapped_column(server_default="7")
+    large_change_files: Mapped[int] = mapped_column(server_default="5")
+    large_change_lines: Mapped[int] = mapped_column(server_default="150")
+    updated_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint(
+            "attempt_limit >= 1 AND rejection_limit >= 1 AND resubmission_limit >= 0",
+            name="limits_positive",
+        ),
+    )
