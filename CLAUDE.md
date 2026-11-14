@@ -24,7 +24,7 @@ When you are given an issue:
 
 ## Status
 
-Milestone 1 in progress: the Python project, tooling, CI and database layer exist (`cuttlefish/`, `deploy/compose.dev.yml`); the lifecycle comes next. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
+Milestone 1 in progress: the Python project, tooling, CI, database layer, request types and the ticket lifecycle (rules, `transition()`, the queue) exist in `cuttlefish/`; lifecycle scenario tests come next. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
 
 ```
 cuttlefish/   Python: API, worker, lifecycle, harness, sandbox, previews
