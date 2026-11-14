@@ -36,9 +36,21 @@ docs/
 
 ## Commands
 
-None yet. Add each command here as it is created (install, test, lint, typecheck, migrate, run).
+Add each command here as it is created. Python commands run from `cuttlefish/` (or add `--directory cuttlefish` to `uv run`).
 
-Planned tooling: **Python** uv, ruff, pyright (strict), pytest. **TypeScript** pnpm, ESLint, tsc.
+| What | Command |
+| --- | --- |
+| Install (each worktree needs its own) | `cd cuttlefish && uv sync` |
+| Install the git hooks (once per clone) | `cuttlefish/.venv/bin/pre-commit install` |
+| Lint | `uv run ruff check` |
+| Format | `uv run ruff format` |
+| Type check | `uv run pyright` |
+| Test | `uv run pytest` |
+| All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
+
+CI (`.github/workflows/ci.yml`) runs lint, format check, type check and tests on every pull request.
+
+Planned tooling: **TypeScript** pnpm, ESLint, tsc.
 
 ## Rules
 
