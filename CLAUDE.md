@@ -41,7 +41,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | What | Command |
 | --- | --- |
 | Install (each worktree needs its own) | `cd cuttlefish && uv sync` |
-| Install the git hooks (once per clone) | `cuttlefish/.venv/bin/pre-commit install` |
+| Install the git hooks (once per clone) | `cuttlefish/.venv/bin/pre-commit install --allow-missing-config` (the flag lets commits through on branches that predate the hook config) |
 | Lint | `uv run ruff check` |
 | Format | `uv run ruff format` |
 | Type check | `uv run pyright` |
