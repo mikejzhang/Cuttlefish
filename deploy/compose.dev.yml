@@ -1,0 +1,31 @@
+# Local Postgres for development and tests.
+#
+#   docker compose -f deploy/compose.dev.yml up -d
+#
+# To run two worktrees side by side, give each its own project name and port,
+# and point CUTTLEFISH_DATABASE_URL at that port:
+#
+#   COMPOSE_PROJECT_NAME=cuttlefish-sandbox CUTTLEFISH_DB_PORT=5433 \
+#     docker compose -f deploy/compose.dev.yml up -d
+name: cuttlefish
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: cuttlefish
+      POSTGRES_PASSWORD: cuttlefish
+      POSTGRES_DB: ${CUTTLEFISH_DB_NAME:-cuttlefish}
+    ports:
+      - "127.0.0.1:${CUTTLEFISH_DB_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18+ images keep their data under /var/lib/postgresql/<major>.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cuttlefish"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  postgres-data:

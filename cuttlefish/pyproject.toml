@@ -4,7 +4,13 @@ version = "0.1.0"
 description = "Lets a web app change itself from user requests, with a person approving every change."
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.1.8",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
