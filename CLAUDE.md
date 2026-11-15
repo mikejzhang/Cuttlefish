@@ -24,7 +24,7 @@ When you are given an issue:
 
 ## Status
 
-Docs only so far. No code yet. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
+Milestone 1 in progress: the Python project, tooling, CI and database layer exist (`cuttlefish/`, `deploy/compose.dev.yml`); the lifecycle comes next. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
 
 ```
 cuttlefish/   Python: API, worker, lifecycle, harness, sandbox, previews
@@ -36,9 +36,27 @@ docs/
 
 ## Commands
 
-None yet. Add each command here as it is created (install, test, lint, typecheck, migrate, run).
+Add each command here as it is created. Python commands run from `cuttlefish/` (or add `--directory cuttlefish` to `uv run`).
 
-Planned tooling: **Python** uv, ruff, pyright (strict), pytest. **TypeScript** pnpm, ESLint, tsc.
+| What | Command |
+| --- | --- |
+| Install (each worktree needs its own) | `cd cuttlefish && uv sync` |
+| Install the git hooks (once per clone) | `cuttlefish/.venv/bin/pre-commit install --allow-missing-config` (the flag lets commits through on branches that predate the hook config) |
+| Lint | `uv run ruff check` |
+| Format | `uv run ruff format` |
+| Type check | `uv run pyright` |
+| Start local Postgres (from the repo root) | `docker compose -f deploy/compose.dev.yml up -d --wait` |
+| Stop it (data is kept in a volume) | `docker compose -f deploy/compose.dev.yml down` |
+| Test (needs Postgres running) | `uv run pytest` |
+| Migrate the dev database to the latest schema | `uv run alembic upgrade head` |
+| Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
+| All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
+
+CI (`.github/workflows/ci.yml`) runs lint, format check, type check and tests on every pull request, with Postgres as a service container.
+
+Settings come from environment variables prefixed `CUTTLEFISH_` (or a `cuttlefish/.env` file); see `cuttlefish/src/cuttlefish/config.py`. The default `CUTTLEFISH_DATABASE_URL` matches the Compose file. Tests create and drop their own `<name>_test` database on that server. To run a second worktree side by side, set `COMPOSE_PROJECT_NAME` and `CUTTLEFISH_DB_PORT` for Compose and point `CUTTLEFISH_DATABASE_URL` at that port (example at the top of the Compose file).
+
+Planned tooling: **TypeScript** pnpm, ESLint, tsc.
 
 ## Rules
 

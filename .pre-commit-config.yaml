@@ -1,0 +1,27 @@
+# Fast checks on every commit. Pyright and the tests run in CI.
+# Ruff runs through uv so its version always matches cuttlefish/uv.lock.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --directory cuttlefish ruff check --fix
+        language: system
+        files: ^cuttlefish/.*\.py$
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --directory cuttlefish ruff format
+        language: system
+        files: ^cuttlefish/.*\.py$
+        pass_filenames: false
