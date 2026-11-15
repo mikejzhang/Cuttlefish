@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.9, November 2026.*
+*Version 0.10, November 2026.*
 
 ## 1. Summary
 
@@ -108,8 +108,8 @@ Every ticket gets exactly one outcome:
 | **Out of scope** | A feature request (in v1), a question, or unrelated to the app | A short explanation. Feature requests are told features are coming later |
 
 - Triage gives a one-sentence reason, visible to the requester and the owner.
-- The owner can override any triage decision.
-- **Resubmitting after *Needs more info*** (from triage or from Specify, 7.3) keeps the **same ticket**. The attempt count resets, but spend already used carries over, so the per-ticket spend limit still applies across resubmissions. After 2 resubmissions (configurable), another *Needs more info* closes the ticket, with an explanation.
+- The owner can override any triage decision. A ticket triaged as *Duplicate*, *Out of scope* or *Needs more info* that the owner judges actionable goes to *Queued, to specify* (section 8).
+- **Resubmitting after *Needs more info*** (from triage or from Specify, 7.3) keeps the **same ticket**. The agent gets a fresh set of tries at writing a failing test (7.3), but spend already used carries over, so the per-ticket spend limit still applies across resubmissions. After 2 resubmissions (configurable), another *Needs more info* closes the ticket, with an explanation.
 
 ### 7.3 Specify (acceptance test)
 
@@ -150,7 +150,7 @@ A change is accepted only if **all** of these are true. The model's own judgment
 3. The app's **full existing test suite** passes.
 4. Lint and type checks pass.
 
-If verification fails, the ticket returns to *Implementing*, which counts as one attempt.
+If verification fails, the ticket returns to *Implementing*, which counts as one attempt. If that was its last attempt, it moves to *Failed* instead (7.4).
 
 ### 7.6 Preview
 
@@ -232,25 +232,29 @@ Other exits:
   Specifying            → Needs more info                 (no failing test within the attempt limit)
   Implementing          → Failed                          (attempt or spend limit)
                         → Needs owner                     (with evidence)
+  Verifying             → Failed                          (verify failed on the last attempt)
   Preview ready         → Queued → Implementing           (rejected: "fix is wrong")
                         → Queued → Specifying             (rejected: "misunderstood the bug")
                         → Rejected (final)                (rejection limit reached)
                         → stays Preview ready             (anything else; owner flagged)
                         → Expired, no response            (no decision in 7 days)
   Expired, no response  → as Preview ready                (owner approves or rejects)
-  Re-verifying          → Queued → Implementing | Needs owner   (rebase conflict or failed check)
-  Approved              → Not merged                      (owner closes the pull request)
+  Re-verifying          → Queued → Implementing           (rebase conflict or failed check)
+                        → Needs owner                     (can't be resolved within the rules, 7.4a)
+  Approved              → Merged | Not merged             (pull request merged or closed, reported by GitHub)
   Needs owner           → Queued → Implementing           (owner sends it back)
                         → Cancelled
   Failed                → Queued → Implementing           (owner retries)
+  Duplicate | Out of scope | Needs more info
+                        → Queued → Specifying             (owner overrides triage, 7.2)
 
-Any state before Approved → Cancelled (by the owner)
+Any non-final state before Approved → Cancelled (by the owner)
 ```
 
 - **Final states:** *Merged*, *Not merged*, *Cancelled*, *Failed* (unless the owner retries it, 7.9), *Rejected (final)*, *Duplicate*, *Out of scope*, and *Needs more info* once its resubmission limit is reached (7.2). Every final state carries an explanation the requester can read.
 - **Waiting on a person, not final:** *Needs more info* (before the limit), *Needs owner* and *Expired, no response*.
 - **Waiting on the agent:** *Queued* (7.4). It shows which stage the ticket is waiting for, for example "Queued, to implement".
-- Every state change is recorded with a timestamp and a reason.
+- Every state change is recorded with a timestamp, a reason and who made it: the system, the requester or the owner. Changes reported by GitHub (*Merged*, *Not merged*) are made by the system, even though the owner's action on the pull request causes them.
 - After a system restart, in-progress tickets resume from their last completed state. Work is never silently lost.
 - **Spend is recorded per model call, as each call happens,** not when a stage completes. Spend from an interrupted stage still counts toward the ticket's limit, so a crash can't reset or get around it.
 
