@@ -4,8 +4,9 @@ Database tests run against a real Postgres (deploy/compose.dev.yml locally, a se
 container in CI). The test session creates its own database next to the one in
 CUTTLEFISH_DATABASE_URL, named `<name>_test`, migrates it to head and drops it at the
 end. Each test that asks for `session_factory` or `db_session` starts with empty
-tables. Tests commit for real, because `transition()` and the queue's concurrency
-depend on real transactions, so cleanup is by truncation rather than rollback.
+tables, apart from the default settings row. Tests commit for real, because
+`transition()` and the queue's concurrency depend on real transactions, so cleanup is
+by truncation rather than rollback.
 
 Tests that don't use these fixtures don't need Postgres.
 """
@@ -46,11 +47,14 @@ async def engine(database_url: URL) -> AsyncIterator[AsyncEngine]:
 
 @pytest_asyncio.fixture
 async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-    """A session factory over empty tables. Use it to open several sessions in one test."""
+    """A session factory over empty tables. Use it to open several sessions in one test.
+
+    The settings row that the migrations create is put back with its defaults.
+    """
     tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
-    if tables:
-        async with engine.begin() as connection:
-            await connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        await connection.execute(text("INSERT INTO settings DEFAULT VALUES"))
     return create_session_factory(engine)
 
 
