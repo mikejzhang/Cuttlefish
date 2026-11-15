@@ -142,7 +142,7 @@ Each outline names its work packages. Their owned code and the interfaces betwee
 
 ### 4. Previews, approval and pull requests
 - **Previews:** preview containers, Traefik routing and forward auth, expiry and the limit of 3.
-- **Approval:** approve and reject, comment classification, re-verify after approval.
+- **Approval:** approve and reject, comment classification, re-verify after approval. The API checks the approval mode (7.7) before calling `transition()`: the lifecycle lets both requester and owner decide from *Preview ready*, whatever the mode.
 - **GitHub:** the GitHub App, the repository mirror, pull requests and webhooks.
 
 *Ends with* a ticket going from report to a merged pull request.
@@ -150,7 +150,7 @@ Each outline names its work packages. Their owned code and the interfaces betwee
 ### 5. Ready for the beta
 - **Network:** the egress proxy and network rules.
 - **Safety:** planted injection reports, redaction checks.
-- **Operations:** remaining owner controls and timers, tracing everywhere, deployment to a server with backups.
+- **Operations:** remaining owner controls and timers, tracing everywhere, deployment to a server with backups. The approval timeout fires only in the default approval mode (7.7); the lifecycle allows *Preview ready → Expired, no response* in any mode, so the timer job makes that check.
 
 *Ends with* Cuttlefish deployed and safe for real users.
 

@@ -109,7 +109,7 @@ Every ticket gets exactly one outcome:
 
 - Triage gives a one-sentence reason, visible to the requester and the owner.
 - The owner can override any triage decision. A ticket triaged as *Duplicate*, *Out of scope* or *Needs more info* that the owner judges actionable goes to *Queued, to specify* (section 8).
-- **Resubmitting after *Needs more info*** (from triage or from Specify, 7.3) keeps the **same ticket**. The attempt count resets, but spend already used carries over, so the per-ticket spend limit still applies across resubmissions. After 2 resubmissions (configurable), another *Needs more info* closes the ticket, with an explanation.
+- **Resubmitting after *Needs more info*** (from triage or from Specify, 7.3) keeps the **same ticket**. The agent gets a fresh set of tries at writing a failing test (7.3), but spend already used carries over, so the per-ticket spend limit still applies across resubmissions. After 2 resubmissions (configurable), another *Needs more info* closes the ticket, with an explanation.
 
 ### 7.3 Specify (acceptance test)
 
