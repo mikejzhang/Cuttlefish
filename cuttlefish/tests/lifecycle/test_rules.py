@@ -215,10 +215,10 @@ def test_approval_does_not_count_as_a_rejection() -> None:
     assert plan.counters.rejections == LIMITS.rejections - 1
 
 
-def test_resubmission_resets_attempts_and_counts() -> None:
-    ticket = snapshot(S.NEEDS_MORE_INFO, attempts=2, resubmissions=0)
+def test_resubmission_counts_and_changes_nothing_else() -> None:
+    ticket = snapshot(S.NEEDS_MORE_INFO, resubmissions=1)
     plan = check_transition(ticket, S.TRIAGING, REQ)
-    assert plan.counters == Counters(attempts=0, rejections=0, resubmissions=1)
+    assert plan.counters == Counters(attempts=0, rejections=0, resubmissions=2)
 
 
 def test_needs_more_info_is_final_at_the_resubmission_limit() -> None:

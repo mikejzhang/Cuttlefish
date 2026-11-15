@@ -150,8 +150,9 @@ def _cancellable(ticket: TicketSnapshot) -> str | None:
 
 
 def _resubmit(counters: Counters) -> Counters:
-    # 7.2: the attempt count resets; spend carries over (spend isn't a counter here).
-    return replace(counters, resubmissions=counters.resubmissions + 1, attempts=0)
+    # 7.2: only the resubmission is counted. The fresh tries at a failing test are
+    # Specify's own count, kept by the harness; spend carries over.
+    return replace(counters, resubmissions=counters.resubmissions + 1)
 
 
 def _count_attempt(counters: Counters) -> Counters:
