@@ -1,0 +1,46 @@
+# The bug request type (spec 7.1 fields, 7.2 triage outcomes).
+# Bump `version` whenever the fields or the triage rules change; each ticket records
+# the version it was submitted under.
+name: bug
+version: 1
+description: Something in the app doesn't work the way it should.
+
+fields:
+  - name: title
+    label: Title
+    kind: text
+    required: true
+  - name: steps_to_reproduce
+    label: Steps to reproduce
+    kind: long_text
+    required: true
+  - name: expected_result
+    label: Expected result
+    kind: long_text
+    required: true
+  - name: actual_result
+    label: Actual result
+    kind: long_text
+    required: true
+  - name: page_url
+    label: Page or URL
+    kind: text
+    required: true
+  - name: screenshot
+    label: Screenshot
+    kind: image
+    required: false
+
+# Given to the triage model with each report (milestone 2). The outcomes are fixed by
+# the lifecycle; these rules say how a bug report maps onto them.
+triage_rules: |
+  Choose exactly one outcome and give a one-sentence reason.
+
+  - actionable: a plausible bug in the app. The report describes what was done, what
+    was expected and what happened instead, in enough detail to try to reproduce it.
+  - duplicate: the report matches an open ticket, or one resolved in the last 30 days
+    whose fix hasn't been merged yet. Name the matching ticket.
+  - needs_more_info: too vague to act on. List the specific details that are missing,
+    for example the steps, the page, or what actually happened.
+  - out_of_scope: a feature request, a question, or something unrelated to the app.
+    Feature requests are told that features are coming later.
