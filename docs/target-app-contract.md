@@ -1,6 +1,6 @@
 # Cuttlefish: Target app contract
 
-*Contract version 1, November 2026.*
+*Contract version 2, November 2026. Version 2 adds the "Report a bug" button and the identity token (section 4).*
 
 This is what a target app must provide so Cuttlefish can work on it. It is the **source of truth**: target app repositories keep a copy, noting the contract version they follow. Changes here bump the version and must be copied to every target app.
 
@@ -11,7 +11,7 @@ Background: [SPEC.md](SPEC.md) 13.1 (target app requirements), [ADR-0008](adr/00
 At the root of the target app's repository:
 
 ```yaml
-contract: 1
+contract: 2
 
 runtime:
   node: "22"                    # Node.js major version for sandbox and preview images
@@ -78,8 +78,60 @@ When the environment variable `CUTTLEFISH_PREVIEW=1` is set:
 
 Cuttlefish checks the visitor's portal session before routing them to a preview ([ARCHITECTURE.md](ARCHITECTURE.md) section 6), so this route never exposes the real app.
 
-## 4. Later parts of the contract
+## 4. The "Report a bug" button and the identity token
 
-Not needed until Cuttlefish's intake is built; listed so the target app is designed with them in mind:
-- **"Report a bug" button:** the target app includes Cuttlefish's intake script on its pages (spec 7.1).
-- **Identity token:** the target app can sign a short-lived token naming the signed-in user, with a key shared with Cuttlefish. The format is settled when this is built ([ARCHITECTURE.md](ARCHITECTURE.md) section 8).
+Requests are filed from a button in the target app (spec 7.1), and Cuttlefish reuses the app's login ([ADR-0009](adr/0009-intake-button-and-portal.md)). The app signs a short-lived token naming the signed-in user; Cuttlefish checks it and starts its own session.
+
+Both parts are switched on by environment variables. **When they are unset, neither exists**, so the app's own tests and its offline commands are unaffected.
+
+| Variable | Meaning |
+| --- | --- |
+| `CUTTLEFISH_URL` | The portal's base address, for example `https://cuttlefish.example.org` |
+| `CUTTLEFISH_IDENTITY_KEY` | The key shared with Cuttlefish, at least 32 bytes. A secret: never sent to the browser |
+
+### 4.1 The button
+
+Every page includes Cuttlefish's script while a user is signed in:
+
+```html
+<script src="{CUTTLEFISH_URL}/button.js" data-token-url="/api/cuttlefish/token" defer></script>
+```
+
+The script draws the button. When it is clicked, the script asks the app for a token (4.2), then opens the portal in a new tab by submitting a form (`POST {CUTTLEFISH_URL}/auth/token`, fields `token` and `next`), with *Page or URL* set to the page the requester was on. A form is used so the token never appears in a URL, browser history or server logs. The app does nothing else; the script belongs to Cuttlefish.
+
+### 4.2 The token endpoint
+
+`POST /api/cuttlefish/token`, called by the script from the app's own pages:
+
+- signed in: `200` with `{"token": "<token>"}`,
+- not signed in: `401`,
+- `CUTTLEFISH_IDENTITY_KEY` unset: `404`.
+
+### 4.3 The token
+
+A JSON Web Token (RFC 7519), signed with **HS256** using `CUTTLEFISH_IDENTITY_KEY`:
+
+| Claim | Value |
+| --- | --- |
+| `aud` | `"cuttlefish"` |
+| `sub` | The user's ID in the app, as a string. Stable: Cuttlefish identifies the user, and the owner, by it |
+| `name` | Display name |
+| `email` | Email address |
+| `iat` | Issued at, in seconds |
+| `exp` | Expiry: at most 300 seconds after `iat` |
+
+Cuttlefish refuses a token with another algorithm, a wrong signature or audience, a missing claim, a lifetime over 300 seconds, or an expiry in the past (allowing 30 seconds of clock difference).
+
+**Test vector.** Both sides test against it. With the key `cuttlefish-contract-test-vector-key-0001` (UTF-8 bytes) and these claims, in this order, serialised without spaces:
+
+```json
+{"aud":"cuttlefish","sub":"user-1","name":"Ada Lovelace","email":"ada@example.com","iat":1795000000,"exp":1795000300}
+```
+
+and the header `{"alg":"HS256","typ":"JWT"}`, the token is:
+
+```
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJjdXR0bGVmaXNoIiwic3ViIjoidXNlci0xIiwibmFtZSI6IkFkYSBMb3ZlbGFjZSIsImVtYWlsIjoiYWRhQGV4YW1wbGUuY29tIiwiaWF0IjoxNzk1MDAwMDAwLCJleHAiOjE3OTUwMDAzMDB9.TC8JpnsFItja_LlQP7vDw_v2Qk9-tjDsCwyoEO99isU
+```
+
+Libraries may order claims differently, which changes the token but not its validity. The app's test should check that a token it signs **verifies** with the key and carries the right claims; Cuttlefish's test checks that it accepts the token above (with its clock set inside the token's lifetime).
