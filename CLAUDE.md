@@ -24,7 +24,7 @@ When you are given an issue:
 
 ## Status
 
-Milestone 1's Cuttlefish work is built: the Python project, tooling, CI, database layer, request types and the ticket lifecycle (rules, `transition()`, the queue), with scenario tests for the spec's flows, in `cuttlefish/`. No API, worker or agent yet (milestone 2). Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
+Milestone 1's Cuttlefish work is built: the Python project, tooling, CI, database layer, request types and the ticket lifecycle (rules, `transition()`, the queue), with scenario tests for the spec's flows, in `cuttlefish/`. Milestone 2 (current) adds the model gateway, harness and worker, the Docker sandbox, and the API, portal and button. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
 
 ```
 cuttlefish/   Python: API, worker, lifecycle, harness, sandbox, previews
@@ -54,7 +54,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, type check and tests on every pull request, with Postgres as a service container.
 
-Settings come from environment variables prefixed `CUTTLEFISH_` (or a `cuttlefish/.env` file); see `cuttlefish/src/cuttlefish/config.py`. The default `CUTTLEFISH_DATABASE_URL` matches the Compose file. Tests create and drop their own `<name>_test` database on that server. To run a second worktree side by side, set `COMPOSE_PROJECT_NAME` and `CUTTLEFISH_DB_PORT` for Compose and point `CUTTLEFISH_DATABASE_URL` at that port (example at the top of the Compose file).
+Settings come from environment variables prefixed `CUTTLEFISH_` (or a `cuttlefish/.env` file); see `cuttlefish/src/cuttlefish/config.py`. The default `CUTTLEFISH_DATABASE_URL` matches the Compose file. Tests create and drop their own `<name>_test` database on that server. To run worktrees side by side, share the one Postgres and give each worktree its own database name: in its `cuttlefish/.env`, set for example `CUTTLEFISH_DATABASE_URL=postgresql+psycopg://cuttlefish:cuttlefish@localhost:5432/cuttlefish_harness`. Its tests then use `cuttlefish_harness_test`; create the development database once before migrating it (example at the top of the Compose file).
 
 Planned tooling: **TypeScript** pnpm, ESLint, tsc.
 

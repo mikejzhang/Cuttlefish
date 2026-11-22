@@ -44,3 +44,4 @@ What becomes easier, what becomes harder, and what we now have to do.
 | [0009](0009-intake-button-and-portal.md) | Intake button, separate portal, and login via signed token | Accepted |
 | [0010](0010-github-app.md) | A GitHub App for repository access and pull requests | Accepted |
 | [0011](0011-separate-target-app-repository.md) | The target app in its own repository, pinned for evaluation | Accepted |
+| [0012](0012-presidio-redaction.md) | Microsoft Presidio for redacting personal data | Accepted |
