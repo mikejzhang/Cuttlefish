@@ -23,6 +23,21 @@ class Settings(BaseSettings):
     # own database, and so its own ticket IDs) never share a ticket's folder.
     workspaces_dir: Path | None = None
 
+    # The sandbox container (ARCHITECTURE.md 6). Limits are per container.
+    sandbox_dockerfile: Path | None = None  # unset: deploy/sandbox/Dockerfile in this checkout
+    sandbox_memory: str = "4g"
+    sandbox_cpus: float = 2.0
+    sandbox_pids: int = 1024
+    sandbox_shm: str = "1g"
+    sandbox_tmp_size: str = "2g"
+    # The longest a sandbox may live. Its main process exits then, so a leaked container
+    # stops by itself.
+    sandbox_lifetime_s: int = 4 * 60 * 60
+    # Command output kept per command: the start and the end, half each.
+    sandbox_output_limit_bytes: int = 256 * 1024
+    # How long a single Docker API call may take; image builds take minutes.
+    docker_timeout_s: int = 1800
+
     @property
     def database_name(self) -> str:
         return make_url(self.database_url).database or "cuttlefish"

@@ -297,3 +297,4 @@ The worker runs three independent loops: the **agent loop** (one ticket at a tim
 | [0010](adr/0010-github-app.md) | A GitHub App for repository access and pull requests |
 | [0011](adr/0011-separate-target-app-repository.md) | The target app in its own repository, pinned for evaluation |
 | [0012](adr/0012-presidio-redaction.md) | Microsoft Presidio for redacting personal data |
+| [0013](adr/0013-docker-sdk-for-python.md) | The Docker SDK for Python to manage sandboxes |
