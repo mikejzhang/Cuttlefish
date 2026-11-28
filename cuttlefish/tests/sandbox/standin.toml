@@ -1,0 +1,4 @@
+# The stand-in target app commit that the sandbox tests (and Harness's end-to-end test)
+# run against. Moving it forward is a one-line, reviewed change (ADR-0011).
+repository = "git@github.com:mikejzhang/cuttlefish-standin.git"
+commit = "6c0969f395b63dd99d214c084f07b622ee167072"
