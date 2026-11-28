@@ -40,6 +40,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 
 | What | Command |
 | --- | --- |
+| Set up a worktree for a work package (from any checkout) | `scripts/new-worktree.sh <name> [branch]`, for example `scripts/new-worktree.sh harness feat/m2-harness`: creates `../Cuttlefish-<name>`, installs it and gives it its own database |
 | Install (each worktree needs its own) | `cd cuttlefish && uv sync` |
 | Install the git hooks (once per clone) | `cuttlefish/.venv/bin/pre-commit install --allow-missing-config` (the flag lets commits through on branches that predate the hook config) |
 | Lint | `uv run ruff check` |
