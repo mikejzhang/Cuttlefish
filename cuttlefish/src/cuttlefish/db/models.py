@@ -1,8 +1,7 @@
 """SQLAlchemy models. Alembic reads `Base.metadata` from here.
 
-The tables from ARCHITECTURE.md section 7 that milestone 1 needs. Others
-(acceptance tests, rejections, previews, pull requests, screenshots, users) come with
-the milestones that use them.
+The tables from ARCHITECTURE.md section 7, added by the milestones that use them.
+Still to come: rejections, previews and pull requests.
 
 Only `cuttlefish.lifecycle.transitions` writes `Ticket.state`, `queued_for`,
 `queued_at` and the counters.
@@ -40,12 +39,21 @@ __all__ = [
     "Ticket",
     "TicketTransition",
     "TimelineEvent",
+    "User",
+    "UserRole",
     "Visibility",
 ]
 
 
 class Visibility(StrEnum):
     """Who sees a timeline event (7.8). Requester events are shown to the owner too."""
+
+    REQUESTER = "requester"
+    OWNER = "owner"
+
+
+class UserRole(StrEnum):
+    """A user's role in Cuttlefish (ADR-0009). The owner is named in the settings."""
 
     REQUESTER = "requester"
     OWNER = "owner"
@@ -84,6 +92,25 @@ _Timestamp = DateTime(timezone=True)
 _Money = Numeric(12, 6)
 
 
+class User(Base):
+    """Someone signed in through the target app's identity token (ARCHITECTURE.md 8).
+
+    Created on their first sign-in and updated on each one, so the name, email and role
+    follow the target app and the owner setting.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    # The user's ID in the target app (the token's `sub`).
+    external_id: Mapped[str] = mapped_column(String(255), unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    email: Mapped[str] = mapped_column(Text)
+    role: Mapped[UserRole] = mapped_column(_text_enum(UserRole, "role"))
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+
 class Ticket(Base):
     __tablename__ = "tickets"
 
@@ -98,6 +125,8 @@ class Ticket(Base):
 
     triage_reason: Mapped[str | None] = mapped_column(Text)
     duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
+    # Who filed it. None only for tickets made without the portal (tests, scripts).
+    requester_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
     attempts: Mapped[int] = mapped_column(server_default="0")
     rejections: Mapped[int] = mapped_column(server_default="0")
