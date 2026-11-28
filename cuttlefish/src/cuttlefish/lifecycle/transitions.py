@@ -35,11 +35,14 @@ async def create_ticket(
     request_type: RequestType,
     intake: Mapping[str, str],
     reason: str = "Report received",
+    *,
+    requester_id: int | None = None,
 ) -> Ticket:
     """Create a ticket in *Received*, with its first history row and timeline event.
 
-    `intake` must already be checked with `validate_submission()` (and, from
-    milestone 2, redacted). The spend limit is copied from the owner's settings.
+    `intake` must already be checked with `validate_submission()` and redacted.
+    `requester_id` is the user who filed it, when it came through the portal. The
+    spend limit is copied from the owner's settings.
     """
     settings = await load_owner_settings(session)
     async with session.begin_nested():
@@ -47,6 +50,7 @@ async def create_ticket(
             request_type=request_type.name,
             request_type_version=request_type.version,
             intake=dict(intake),
+            requester_id=requester_id,
             state=State.RECEIVED,
             spend_limit_usd=settings.ticket_spend_limit_usd,
         )

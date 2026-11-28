@@ -19,6 +19,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -36,6 +37,7 @@ __all__ = [
     "Base",
     "ModelCall",
     "OwnerSettings",
+    "Screenshot",
     "Ticket",
     "TicketTransition",
     "TimelineEvent",
@@ -218,6 +220,25 @@ class ModelCall(Base):
     created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
 
     __table_args__ = (Index("ix_model_calls_ticket_id", "ticket_id"),)
+
+
+class Screenshot(Base):
+    """An image attached to a report. Stored as-is and shown only to the owner (spec 9).
+
+    The bytes live in Postgres with everything else (ADR-0003); uploads are small and
+    capped in size.
+    """
+
+    __tablename__ = "screenshots"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int]
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    __table_args__ = (Index("ix_screenshots_ticket_id", "ticket_id"),)
 
 
 class OwnerSettings(Base):

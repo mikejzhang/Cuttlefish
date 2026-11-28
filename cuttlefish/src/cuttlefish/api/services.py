@@ -5,7 +5,9 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from cuttlefish.api.redaction import Redactor
 from cuttlefish.config import Settings
+from cuttlefish.request_types import RequestType
 
 
 @dataclass
@@ -13,4 +15,7 @@ class Services:
     settings: Settings
     identity_key: bytes
     clock: Callable[[], float]
-    sessions: async_sessionmaker[AsyncSession] | None = None  # set at start-up
+    request_types: dict[str, RequestType]
+    # Set at start-up unless given: the redactor takes a moment to load spaCy's model.
+    sessions: async_sessionmaker[AsyncSession] | None = None
+    redactor: Redactor | None = None
