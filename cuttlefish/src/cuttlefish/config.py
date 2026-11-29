@@ -59,6 +59,17 @@ class Settings(BaseSettings):
     # The built portal (`pnpm build` in portal/), served by the API.
     portal_dist: Path = Path(__file__).resolve().parents[3] / "portal" / "dist"
 
+    # The model every stage uses (spec 13.3: one model until the first full eval).
+    # `anthropic:<model id>` calls the Claude API; `fake:<path>` loads a scripted fake
+    # model from a YAML file, for tests and offline runs (cuttlefish.gateway.fake).
+    model: str = "anthropic:claude-opus-5-5"
+    # Only the worker needs it. If unset, the SDK looks in its usual places
+    # (ANTHROPIC_API_KEY, an `ant auth login` profile).
+    anthropic_api_key: SecretStr | None = None
+    # The most output tokens one model call may produce. The budget check prices every
+    # call at this many, so lower values let more calls through near the limit.
+    max_output_tokens: int = 16_000
+
     @property
     def database_name(self) -> str:
         return make_url(self.database_url).database or "cuttlefish"
