@@ -1,0 +1,277 @@
+{
+ "config": {
+  "argv": [
+   "/usr/local/bin/node",
+   "/app/node_modules/.pnpm/@playwright+test@1.65.0/node_modules/@playwright/test/cli.js",
+   "test",
+   "e2e/cuttlefish/sample.spec.ts",
+   "--reporter=list,json"
+  ],
+  "configFile": "/app/playwright.config.ts",
+  "rootDir": "/app/e2e",
+  "failOnFlakyTests": false,
+  "forbidOnly": true,
+  "fullyParallel": false,
+  "globalSetup": null,
+  "globalTeardown": null,
+  "globalTimeout": 0,
+  "grep": {},
+  "grepInvert": null,
+  "maxFailures": 0,
+  "metadata": {
+   "actualWorkers": 1
+  },
+  "preserveOutput": "always",
+  "projects": [
+   {
+    "outputDir": "/app/test-results",
+    "repeatEach": 1,
+    "retries": 0,
+    "metadata": {
+     "actualWorkers": 1
+    },
+    "id": "chromium",
+    "name": "chromium",
+    "testDir": "/app/e2e",
+    "testIgnore": [],
+    "testMatch": [
+     "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+    ],
+    "timeout": 30000
+   }
+  ],
+  "filteredProjects": [
+   {
+    "grep": {},
+    "grepInvert": null,
+    "outputDir": "/app/test-results",
+    "repeatEach": 1,
+    "retries": 0,
+    "metadata": {
+     "actualWorkers": 1
+    },
+    "name": "chromium",
+    "testDir": "/app/e2e",
+    "snapshotDir": "/app/e2e",
+    "testIgnore": [],
+    "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+    "timeout": 30000,
+    "use": {
+     "baseURL": "http://localhost:3100",
+     "timezoneId": "UTC",
+     "locale": "en-US",
+     "trace": "retain-on-failure",
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.18 Safari/537.36",
+     "viewport": {
+      "width": 1280,
+      "height": 720
+     },
+     "screen": {
+      "width": 1920,
+      "height": 1080
+     },
+     "deviceScaleFactor": 1,
+     "isMobile": false,
+     "hasTouch": false,
+     "defaultBrowserType": "chromium"
+    },
+    "dependencies": [],
+    "ignoreSnapshots": false,
+    "__projectId": "chromium"
+   }
+  ],
+  "quiet": false,
+  "reporter": [
+   [
+    "list"
+   ],
+   [
+    "json"
+   ]
+  ],
+  "reportSlowTests": {
+   "max": 5,
+   "threshold": 300000
+  },
+  "shard": null,
+  "tags": [],
+  "updateSnapshots": "default",
+  "updateSourceMethod": "patch",
+  "version": "1.65.0",
+  "workers": 1,
+  "webServer": {
+   "command": "pnpm db:reset && pnpm build && pnpm start",
+   "url": "http://localhost:3100/api/health",
+   "reuseExistingServer": false,
+   "timeout": 180000,
+   "env": {
+    "PORT": "3100",
+    "NEXT_TELEMETRY_DISABLED": "1",
+    "DATABASE_URL": "data/e2e.db",
+    "AUTH_SECRET": "e2e-only-not-a-secret",
+    "AUTH_TRUST_HOST": "true",
+    "CUTTLEFISH_PREVIEW": "1",
+    "APP_NOW": "2026-06-01T12:00:00Z"
+   }
+  }
+ },
+ "suites": [
+  {
+   "title": "cuttlefish/sample.spec.ts",
+   "file": "cuttlefish/sample.spec.ts",
+   "column": 0,
+   "line": 0,
+   "specs": [
+    {
+     "title": "passes",
+     "ok": true,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 0,
+         "parallelIndex": 0,
+         "status": "passed",
+         "duration": 210,
+         "errors": [],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-11-28T23:35:33.909Z",
+         "annotations": [],
+         "attachments": [],
+         "steps": []
+        }
+       ],
+       "status": "expected"
+      }
+     ],
+     "id": "fb980a18b3237ad5e57d-c74875213dfe17a634e5",
+     "file": "cuttlefish/sample.spec.ts",
+     "line": 2,
+     "column": 1
+    },
+    {
+     "title": "fails on purpose",
+     "ok": false,
+     "tags": [],
+     "tests": [
+      {
+       "timeout": 30000,
+       "annotations": [],
+       "expectedStatus": "passed",
+       "projectId": "chromium",
+       "projectName": "chromium",
+       "results": [
+        {
+         "workerIndex": 0,
+         "parallelIndex": 0,
+         "status": "failed",
+         "duration": 1204,
+         "error": {
+          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('no such text anywhere')\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('no such text anywhere') with timeout 1000ms\u001b[22m\n\u001b[2m  - waiting for getByText('no such text anywhere')\u001b[22m\n\u001b[2m    - waiting for \"http://localhost:3100/login\" navigation to finish...\u001b[22m\n\u001b[2m    - navigated to \"http://localhost:3100/login\"\u001b[22m\n",
+          "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('no such text anywhere')\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('no such text anywhere') with timeout 1000ms\u001b[22m\n\u001b[2m  - waiting for getByText('no such text anywhere')\u001b[22m\n\u001b[2m    - waiting for \"http://localhost:3100/login\" navigation to finish...\u001b[22m\n\u001b[2m    - navigated to \"http://localhost:3100/login\"\u001b[22m\n\n    at /app/e2e/cuttlefish/sample.spec.ts:3:124",
+          "location": {
+           "file": "/app/e2e/cuttlefish/sample.spec.ts",
+           "column": 124,
+           "line": 3
+          },
+          "snippet": "  1 | import { test, expect } from \"@playwright/test\";\n  2 | test(\"passes\", async ({ page }) => { await page.goto(\"/api/health\"); });\n> 3 | test(\"fails on purpose\", async ({ page }) => { await page.goto(\"/\"); await expect(page.getByText(\"no such text anywhere\")).toBeVisible({ timeout: 1000 }); });\n    |                                                                                                                            ^\n  4 |"
+         },
+         "errors": [
+          {
+           "location": {
+            "file": "/app/e2e/cuttlefish/sample.spec.ts",
+            "column": 124,
+            "line": 3
+           },
+           "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('no such text anywhere')\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('no such text anywhere') with timeout 1000ms\u001b[22m\n\u001b[2m  - waiting for getByText('no such text anywhere')\u001b[22m\n\u001b[2m    - waiting for \"http://localhost:3100/login\" navigation to finish...\u001b[22m\n\u001b[2m    - navigated to \"http://localhost:3100/login\"\u001b[22m\n\n\n  1 | import { test, expect } from \"@playwright/test\";\n  2 | test(\"passes\", async ({ page }) => { await page.goto(\"/api/health\"); });\n> 3 | test(\"fails on purpose\", async ({ page }) => { await page.goto(\"/\"); await expect(page.getByText(\"no such text anywhere\")).toBeVisible({ timeout: 1000 }); });\n    |                                                                                                                            ^\n  4 |\n    at /app/e2e/cuttlefish/sample.spec.ts:3:124"
+          }
+         ],
+         "stdout": [],
+         "stderr": [],
+         "retry": 0,
+         "startTime": "2026-11-28T23:35:34.518Z",
+         "annotations": [],
+         "attachments": [],
+         "errorLocation": {
+          "file": "/app/e2e/cuttlefish/sample.spec.ts",
+          "column": 124,
+          "line": 3
+         },
+         "steps": []
+        }
+       ],
+       "status": "unexpected"
+      }
+     ],
+     "id": "fb980a18b3237ad5e57d-1cd676054e3c567e7538",
+     "file": "cuttlefish/sample.spec.ts",
+     "line": 3,
+     "column": 1
+    }
+   ],
+   "suites": [
+    {
+     "title": "reporting",
+     "file": "cuttlefish/sample.spec.ts",
+     "line": 5,
+     "column": 1,
+     "specs": [
+      {
+       "title": "nested passes",
+       "ok": true,
+       "tags": [],
+       "tests": [
+        {
+         "timeout": 30000,
+         "annotations": [],
+         "expectedStatus": "passed",
+         "projectId": "chromium",
+         "projectName": "chromium",
+         "results": [
+          {
+           "workerIndex": 0,
+           "parallelIndex": 0,
+           "status": "passed",
+           "duration": 210,
+           "errors": [],
+           "stdout": [],
+           "stderr": [],
+           "retry": 0,
+           "startTime": "2026-11-28T23:35:33.909Z",
+           "annotations": [],
+           "attachments": [],
+           "steps": []
+          }
+         ],
+         "status": "expected"
+        }
+       ],
+       "id": "fb980a18b3237ad5e57d-c74875213dfe17a634e5",
+       "file": "cuttlefish/sample.spec.ts",
+       "line": 2,
+       "column": 1
+      }
+     ],
+     "suites": []
+    }
+   ]
+  }
+ ],
+ "errors": [],
+ "stats": {
+  "startTime": "2026-11-28T23:35:24.722Z",
+  "duration": 11155.429999999998,
+  "expected": 1,
+  "skipped": 0,
+  "unexpected": 1,
+  "flaky": 0
+ }
+}

@@ -52,6 +52,10 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Migrate the dev database to the latest schema | `uv run alembic upgrade head` |
 | Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
 | All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
+| Test without Docker (as CI's first job) | `uv run pytest -m "not docker"` |
+| Sandbox tests only (need Docker and the stand-in at the commit in `tests/sandbox/standin.toml`; the first run builds a 5 GB image, about 10 minutes) | `uv run pytest -m docker` |
+| Use a stand-in clone elsewhere than `../cuttlefish-standin` | `CUTTLEFISH_TEST_STANDIN=/path/to/clone uv run pytest -m docker` |
+| List and remove leftover sandbox containers | `docker ps -a --filter label=cuttlefish.sandbox`, then `docker rm -f <names>` |
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, type check and tests on every pull request, with Postgres as a service container.
 

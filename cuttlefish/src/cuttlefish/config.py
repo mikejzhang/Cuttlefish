@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # The longest a sandbox may live. Its main process exits then, so a leaked container
     # stops by itself.
     sandbox_lifetime_s: int = 4 * 60 * 60
+    # The longest a test run (`run_tests` and each of verify's checks) may take.
+    sandbox_test_timeout_s: int = 15 * 60
     # Command output kept per command: the start and the end, half each.
     sandbox_output_limit_bytes: int = 256 * 1024
     # How long a single Docker API call may take; image builds take minutes.

@@ -36,6 +36,7 @@ from cuttlefish.config import get_settings
 from cuttlefish.sandbox.files import FileOperations, SearchMatch, WritePolicy
 from cuttlefish.sandbox.git import GitError, git
 from cuttlefish.sandbox.image import ensure_image
+from cuttlefish.sandbox.testing import TestRun, TestTarget, build_test_command, read_report
 from cuttlefish.sandbox.working_copy import WorkingCopy
 from cuttlefish.target_app import ALWAYS_PROTECTED, PathRules, TargetAppConfig
 
@@ -137,6 +138,23 @@ class Sandbox:
         if timed_out:
             output += f"\n[stopped: the command ran for more than {timeout_s} seconds]"
         return CommandResult(exit_code, output, timed_out, duration_ms)
+
+    async def run_tests(self, target: TestTarget) -> TestRun:
+        """Run unit tests, end-to-end tests or one end-to-end test file, with
+        per-test results."""
+        command = build_test_command(self.config.commands, target, OUTPUT_DIR)
+        timeout = get_settings().sandbox_test_timeout_s
+        result = await self.run_command(command.command, timeout, env=command.env)
+        results, errors = read_report(command, self.output_dir, APP_DIR)
+        return TestRun(
+            target=target,
+            exit_code=result.exit_code,
+            timed_out=result.timed_out,
+            duration_ms=result.duration_ms,
+            output=result.output,
+            results=results,
+            report_errors=errors,
+        )
 
     async def commit(self, message: str) -> str | None:
         return await self._require_working_copy().commit(message)
