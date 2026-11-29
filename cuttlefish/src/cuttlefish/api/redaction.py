@@ -10,6 +10,7 @@ code.
 """
 
 import logging
+import re
 
 from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
 from presidio_analyzer.nlp_engine import NlpEngineProvider
@@ -46,6 +47,10 @@ EMAIL = PatternRecognizer(
     ],
 )
 
+# The scheme and host of a URL, such as `http://127.0.0.1:8766`. That host is a
+# server's address, not a person's, so an IP address there is left alone.
+URL_HOST = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/?#]+", re.IGNORECASE)
+
 
 class Redactor:
     def __init__(self) -> None:
@@ -66,6 +71,15 @@ class Redactor:
 
     def redact(self, text: str) -> str:
         findings = self._analyzer.analyze(text=text, language="en", entities=list(ENTITIES))
+        hosts = [match.span() for match in URL_HOST.finditer(text)]
+        findings = [
+            finding
+            for finding in findings
+            if not (
+                finding.entity_type == "IP_ADDRESS"
+                and any(start <= finding.start and finding.end <= end for start, end in hosts)
+            )
+        ]
         if not findings:
             return text
         return self._anonymizer.anonymize(text=text, analyzer_results=findings).text  # pyright: ignore[reportArgumentType]

@@ -25,6 +25,9 @@ from cuttlefish.api.redaction import Redactor
             "1. Open a task\n2. Set a due date\n3. Save",
             "1. Open a task\n2. Set a due date\n3. Save",
         ),
+        # A server's IP address in a URL is not personal data; a bare one may be.
+        ("http://127.0.0.1:8766/tasks", "http://127.0.0.1:8766/tasks"),
+        ("My IP is 203.0.113.7", "My IP is <IP_ADDRESS>"),
         # Only the address inside a URL goes, not the whole URL.
         (
             "https://app.example.org/tasks?user=ada@example.com",
