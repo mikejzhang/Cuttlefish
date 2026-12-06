@@ -1,0 +1,187 @@
+{
+ "numTotalTestSuites": 42,
+ "numPassedTestSuites": 42,
+ "numFailedTestSuites": 0,
+ "numPendingTestSuites": 0,
+ "numTotalTests": 120,
+ "numPassedTests": 120,
+ "numFailedTests": 0,
+ "numPendingTests": 0,
+ "numTodoTests": 0,
+ "snapshot": {
+  "added": 0,
+  "failure": false,
+  "filesAdded": 0,
+  "filesRemoved": 0,
+  "filesRemovedList": [],
+  "filesUnmatched": 0,
+  "filesUpdated": 0,
+  "matched": 0,
+  "total": 0,
+  "unchecked": 0,
+  "uncheckedKeysByFile": [],
+  "unmatched": 0,
+  "updated": 0,
+  "didUpdate": false
+ },
+ "startTime": 1795908921001,
+ "success": true,
+ "testResults": [
+  {
+   "assertionResults": [
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed produces identical data every time",
+     "status": "passed",
+     "title": "produces identical data every time",
+     "duration": 5.2250410000000045,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed creates 4 users, 13 events and 8 RSVPs",
+     "status": "passed",
+     "title": "creates 4 users, 13 events and 8 RSVPs",
+     "duration": 1.826750000000004,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed never books an event over its capacity, and Wine Tasting is exactly full",
+     "status": "passed",
+     "title": "never books an event over its capacity, and Wine Tasting is exactly full",
+     "duration": 1.6241249999999923,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed gives every seeded account the documented password",
+     "status": "passed",
+     "title": "gives every seeded account the documented password",
+     "duration": 223.87895800000004,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed only has events that end after they start and have room for someone",
+     "status": "passed",
+     "title": "only has events that end after they start and have room for someone",
+     "duration": 1.988708000000031,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed a failing case",
+     "status": "failed",
+     "title": "a failing case",
+     "duration": 5.2250410000000045,
+     "failureMessages": [
+      "\u001b[31mAssertionError: expected 1 to be 2\u001b[39m\n    at /app/src/db/seed.test.ts:9:5"
+     ],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "seed"
+     ],
+     "fullName": "seed a failing case",
+     "status": "skipped",
+     "title": "skipped case",
+     "duration": 5.2250410000000045,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    }
+   ],
+   "startTime": 1795908922411,
+   "endTime": 1795908922645.9888,
+   "status": "passed",
+   "message": "",
+   "name": "/app/src/db/seed.test.ts"
+  },
+  {
+   "assertionResults": [
+    {
+     "ancestorTitles": [
+      "now"
+     ],
+     "fullName": "now returns the fixed time from APP_NOW when it is set",
+     "status": "passed",
+     "title": "returns the fixed time from APP_NOW when it is set",
+     "duration": 1.166749999999979,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "now"
+     ],
+     "fullName": "now returns the current time when APP_NOW is not set",
+     "status": "passed",
+     "title": "returns the current time when APP_NOW is not set",
+     "duration": 0.8503749999999854,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    },
+    {
+     "ancestorTitles": [
+      "now"
+     ],
+     "fullName": "now throws when APP_NOW is not a valid date",
+     "status": "passed",
+     "title": "throws when APP_NOW is not a valid date",
+     "duration": 0.36412500000000136,
+     "failureMessages": [],
+     "meta": {},
+     "tags": [],
+     "benchmarks": []
+    }
+   ],
+   "startTime": 1795908924024,
+   "endTime": 1795908924026.364,
+   "status": "passed",
+   "message": "",
+   "name": "/app/src/lib/clock.test.ts"
+  },
+  {
+   "assertionResults": [],
+   "status": "failed",
+   "name": "/app/src/lib/broken.test.ts",
+   "message": "SyntaxError: Unexpected token"
+  }
+ ]
+}

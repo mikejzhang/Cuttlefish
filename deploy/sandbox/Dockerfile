@@ -1,8 +1,10 @@
-# The sandbox image for one target app commit (ARCHITECTURE.md 6, ADR-0006, ADR-0008).
+# The sandbox image for a target app's dependencies (ARCHITECTURE.md 6, ADR-0006,
+# ADR-0008).
 #
-# Built by cuttlefish.sandbox.image from `git archive <commit>` of the target app, with
-# this file added. The build is the only time the network is used: `install` runs here,
-# so every command works offline in the sandbox (target app contract, section 2).
+# Built by cuttlefish.sandbox.image from the files `install` reads (manifests, lockfiles,
+# package manager settings), taken from a target app commit, with this file added. The
+# build is the only time the network is used: `install` runs here, so every command works
+# offline in the sandbox (target app contract, section 2).
 #
 # At run time the ticket's working copy is mounted over /app; node_modules comes from
 # this image through a fresh volume per container. Containers run as the host user, so

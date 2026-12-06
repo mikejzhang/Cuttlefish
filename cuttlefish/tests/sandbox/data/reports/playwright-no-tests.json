@@ -1,0 +1,127 @@
+{
+ "config": {
+  "argv": [
+   "/usr/local/bin/node",
+   "/app/node_modules/.pnpm/@playwright+test@1.65.0/node_modules/@playwright/test/cli.js",
+   "test",
+   "e2e/cuttlefish/missing.spec.ts",
+   "--reporter=list,json"
+  ],
+  "configFile": "/app/playwright.config.ts",
+  "rootDir": "/app/e2e",
+  "failOnFlakyTests": false,
+  "forbidOnly": true,
+  "fullyParallel": false,
+  "globalSetup": null,
+  "globalTeardown": null,
+  "globalTimeout": 0,
+  "grep": {},
+  "grepInvert": null,
+  "maxFailures": 0,
+  "metadata": {},
+  "preserveOutput": "always",
+  "projects": [
+   {
+    "outputDir": "/app/test-results",
+    "repeatEach": 1,
+    "retries": 0,
+    "metadata": {},
+    "id": "chromium",
+    "name": "chromium",
+    "testDir": "/app/e2e",
+    "testIgnore": [],
+    "testMatch": [
+     "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+    ],
+    "timeout": 30000
+   }
+  ],
+  "filteredProjects": [
+   {
+    "grep": {},
+    "grepInvert": null,
+    "outputDir": "/app/test-results",
+    "repeatEach": 1,
+    "retries": 0,
+    "metadata": {},
+    "name": "chromium",
+    "testDir": "/app/e2e",
+    "snapshotDir": "/app/e2e",
+    "testIgnore": [],
+    "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+    "timeout": 30000,
+    "use": {
+     "baseURL": "http://localhost:3100",
+     "timezoneId": "UTC",
+     "locale": "en-US",
+     "trace": "retain-on-failure",
+     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.18 Safari/537.36",
+     "viewport": {
+      "width": 1280,
+      "height": 720
+     },
+     "screen": {
+      "width": 1920,
+      "height": 1080
+     },
+     "deviceScaleFactor": 1,
+     "isMobile": false,
+     "hasTouch": false,
+     "defaultBrowserType": "chromium"
+    },
+    "dependencies": [],
+    "ignoreSnapshots": false,
+    "__projectId": "chromium"
+   }
+  ],
+  "quiet": false,
+  "reporter": [
+   [
+    "list"
+   ],
+   [
+    "json"
+   ]
+  ],
+  "reportSlowTests": {
+   "max": 5,
+   "threshold": 300000
+  },
+  "shard": null,
+  "tags": [],
+  "updateSnapshots": "default",
+  "updateSourceMethod": "patch",
+  "version": "1.65.0",
+  "workers": 1,
+  "webServer": {
+   "command": "pnpm db:reset && pnpm build && pnpm start",
+   "url": "http://localhost:3100/api/health",
+   "reuseExistingServer": false,
+   "timeout": 180000,
+   "env": {
+    "PORT": "3100",
+    "NEXT_TELEMETRY_DISABLED": "1",
+    "DATABASE_URL": "data/e2e.db",
+    "AUTH_SECRET": "e2e-only-not-a-secret",
+    "AUTH_TRUST_HOST": "true",
+    "CUTTLEFISH_PREVIEW": "1",
+    "APP_NOW": "2026-06-01T12:00:00Z"
+   }
+  }
+ },
+ "suites": [],
+ "errors": [
+  {
+   "message": "Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\nYou may need to escape symbols like \"$\" or \"*\" and quote the arguments.",
+   "stack": "Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\nYou may need to escape symbols like \"$\" or \"*\" and quote the arguments."
+  }
+ ],
+ "stats": {
+  "startTime": "2026-11-28T23:35:36.436Z",
+  "duration": 5985.77,
+  "expected": 0,
+  "skipped": 0,
+  "unexpected": 0,
+  "flaky": 0
+ }
+}

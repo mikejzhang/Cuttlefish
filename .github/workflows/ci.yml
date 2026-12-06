@@ -53,5 +53,54 @@ jobs:
       - name: Type check
         run: uv run pyright
 
+      # The Docker tests run in the sandbox job below.
       - name: Test
-        run: uv run pytest
+        run: uv run pytest -m "not docker"
+
+  sandbox:
+    name: Sandbox (Docker, on the stand-in)
+    runs-on: ubuntu-latest
+    # The first step builds the sandbox image (about 10 minutes); the tests run real
+    # Next.js builds and Playwright.
+    timeout-minutes: 60
+    env:
+      CUTTLEFISH_TEST_STANDIN: ${{ github.workspace }}/cuttlefish-standin
+      # Fail, don't skip, if Docker or the stand-in is missing.
+      CUTTLEFISH_REQUIRE_DOCKER_TESTS: "1"
+    defaults:
+      run:
+        working-directory: cuttlefish
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the stand-in pin
+        id: pin
+        run: >-
+          python3 -c "import tomllib;
+          print('commit=' + tomllib.load(open('tests/sandbox/standin.toml', 'rb'))['commit'])"
+          >> "$GITHUB_OUTPUT"
+
+      # The stand-in is private; a read-only deploy key gives this job access.
+      - name: Check out the stand-in at the pinned commit
+        uses: actions/checkout@v7
+        with:
+          repository: mikejzhang/cuttlefish-standin
+          ref: ${{ steps.pin.outputs.commit }}
+          ssh-key: ${{ secrets.STANDIN_DEPLOY_KEY }}
+          persist-credentials: false
+          path: cuttlefish-standin
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: cuttlefish/uv.lock
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Test
+        run: uv run pytest -m docker --durations=15
+
+      - name: Remove leftover sandboxes
+        if: always()
+        run: docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f

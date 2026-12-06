@@ -1,9 +1,12 @@
-"""The sandbox image: one per target app commit (deploy/sandbox/Dockerfile).
+"""The sandbox image (deploy/sandbox/Dockerfile).
 
-The build context is `git archive <commit>` with the Dockerfile added, so the image
-depends only on that commit, never on what is in a working tree. Its tag names the
-commit; a label records a hash of the recipe (the Dockerfile and build arguments), so a
-changed recipe builds a new image instead of reusing a stale one.
+The image holds what `install` produces: node_modules, the package manager and
+Playwright's browsers. So it is built only from the files `install` reads (the
+manifests, lockfiles and package manager settings, `INSTALL_FILES`), taken from a commit
+with `git archive`. Its tag is a hash of those files, the Dockerfile and the build
+arguments. They are all protected paths, so every ticket based on commits that share
+them uses the same image, and a change to any of them builds a new one. A label records
+the commit it was first built from.
 """
 
 import asyncio
@@ -12,13 +15,14 @@ import io
 import json
 import logging
 import tarfile
-from pathlib import Path
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 
 import docker
 import docker.errors
 
 from cuttlefish.config import get_settings
-from cuttlefish.sandbox.git import git_bytes
+from cuttlefish.sandbox.git import git, git_bytes
 from cuttlefish.target_app import TargetAppConfig
 
 log = logging.getLogger(__name__)
@@ -27,6 +31,24 @@ IMAGE_REPOSITORY = "cuttlefish-sandbox"
 DOCKERFILE_NAME = ".cuttlefish-sandbox.Dockerfile"
 RECIPE_LABEL = "cuttlefish.recipe"
 COMMIT_LABEL = "cuttlefish.target-commit"
+
+# What `install` may read. Anything else in the target app is mounted at run time.
+INSTALL_FILES = (
+    "package.json",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    ".npmrc",
+    ".yarnrc",
+    ".yarnrc.yml",
+    ".nvmrc",
+    ".node-version",
+    "patches/**",
+    ".yarn/**",
+)
 
 
 class ImageBuildError(Exception):
@@ -41,8 +63,8 @@ def dockerfile_path() -> Path:
     return Path(__file__).resolve().parents[4] / "deploy" / "sandbox" / "Dockerfile"
 
 
-def image_tag(commit: str) -> str:
-    return f"{IMAGE_REPOSITORY}:{commit}"
+def image_tag(recipe: str) -> str:
+    return f"{IMAGE_REPOSITORY}:{recipe[:24]}"
 
 
 def build_args(config: TargetAppConfig) -> dict[str, str]:
@@ -53,10 +75,46 @@ def build_args(config: TargetAppConfig) -> dict[str, str]:
     }
 
 
-def recipe_hash(dockerfile: bytes, args: dict[str, str]) -> str:
+def recipe_hash(dockerfile: bytes, args: dict[str, str], files: str) -> str:
+    """`files` is `git ls-tree` output for the install files: modes, blob IDs, paths."""
     digest = hashlib.sha256(dockerfile)
     digest.update(json.dumps(args, sort_keys=True).encode())
+    digest.update(files.encode())
     return digest.hexdigest()
+
+
+async def install_files(repo: Path, commit: str) -> list[str]:
+    """The paths in `commit` that `install` may read."""
+    listing = await git("ls-tree", "-r", "-z", "--name-only", commit, cwd=repo)
+    paths = [path for path in listing.split("\0") if path]
+    return sorted(path for path in paths if _is_install_file(path))
+
+
+def _is_install_file(path: str) -> bool:
+    pure = PurePosixPath(path)
+    if "node_modules" in pure.parts:
+        return False
+    return any(pure.full_match(pattern) for pattern in INSTALL_FILES)
+
+
+@dataclass(frozen=True)
+class ImageRecipe:
+    tag: str
+    recipe: str  # the full hash
+    files: tuple[str, ...]  # the install files in the build context
+    args: dict[str, str]
+    dockerfile: bytes
+
+
+async def image_recipe(repo: Path, commit: str, config: TargetAppConfig) -> ImageRecipe:
+    dockerfile = dockerfile_path().read_bytes()
+    args = build_args(config)
+    paths = await install_files(repo, commit)
+    if "package.json" not in paths:
+        raise ImageBuildError(f"commit {commit[:12]} has no package.json")
+    tree = await git("ls-tree", "-r", "--full-tree", commit, "--", *paths, cwd=repo)
+    recipe = recipe_hash(dockerfile, args, tree)
+    return ImageRecipe(image_tag(recipe), recipe, tuple(paths), args, dockerfile)
 
 
 async def ensure_image(
@@ -65,17 +123,14 @@ async def ensure_image(
     """Return the tag of the sandbox image for `commit`, building it if needed.
 
     `repo` is any git repository that has the commit (a ticket's working copy)."""
-    dockerfile = dockerfile_path().read_bytes()
-    args = build_args(config)
-    recipe = recipe_hash(dockerfile, args)
-    tag = image_tag(commit)
-    if await asyncio.to_thread(_has_image, client, tag, recipe):
-        return tag
-    archive = await git_bytes("archive", "--format=tar", commit, cwd=repo)
-    context = _with_dockerfile(archive, dockerfile)
-    log.info("building sandbox image %s", tag)
-    await asyncio.to_thread(_build, client, context, tag, args, commit, recipe)
-    return tag
+    recipe = await image_recipe(repo, commit, config)
+    if await asyncio.to_thread(_has_image, client, recipe.tag, recipe.recipe):
+        return recipe.tag
+    archive = await git_bytes("archive", "--format=tar", commit, "--", *recipe.files, cwd=repo)
+    context = _with_dockerfile(archive, recipe.dockerfile)
+    log.info("building sandbox image %s from %s", recipe.tag, commit[:12])
+    await asyncio.to_thread(_build, client, context, recipe.tag, recipe.args, commit, recipe.recipe)
+    return recipe.tag
 
 
 def _has_image(client: docker.DockerClient, tag: str, recipe: str) -> bool:
