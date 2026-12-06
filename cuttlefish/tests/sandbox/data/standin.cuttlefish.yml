@@ -1,0 +1,48 @@
+# Contract with Cuttlefish (target app contract version 1).
+# The rules come from docs/target-app-contract.md in the Cuttlefish repository;
+# this file only describes this app's commands and layout.
+contract: 1
+
+runtime:
+  node: "22"                    # Node.js major version for sandbox and preview images
+  package_manager: pnpm
+
+commands:
+  install: pnpm install --frozen-lockfile
+  build: pnpm build
+  start: pnpm start             # must listen on $PORT
+  seed: pnpm db:reset           # recreate the database from scratch with seed data
+  test: pnpm test:all           # the full existing suite: unit and end-to-end
+  test_unit: pnpm test:unit
+  test_e2e: pnpm test:e2e
+  test_file: pnpm exec playwright test {path}   # run one end-to-end test file
+  lint: pnpm lint
+  typecheck: pnpm typecheck
+
+app:
+  health_path: /api/health      # returns 200 once the app is ready
+
+editable:                       # the only paths the agent may change when fixing a bug
+  - src/**
+
+acceptance_tests_dir: e2e/cuttlefish/   # the only place the agent may write when writing a test
+
+protected:                      # never writable by the agent
+  - .cuttlefish.yml
+  - .github/**
+  - e2e/**
+  - tests/**
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - package.json
+  - pnpm-lock.yaml
+  - "*.config.*"
+  - tsconfig.json
+  - .env*
+  # toolchain files specific to this app
+  - pnpm-workspace.yaml
+  - .nvmrc
+  # database schema, migrations and seed data (Drizzle)
+  - src/db/schema.ts
+  - src/db/seed.ts
+  - drizzle/**
