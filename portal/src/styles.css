@@ -1,0 +1,106 @@
+:root {
+  --ink: #1d2a33;
+  --muted: #5b6b75;
+  --line: #d9e0e4;
+  --paper: #ffffff;
+  --wash: #f4f6f7;
+  --accent: #2f4858;
+  --accent-ink: #ffffff;
+  --error: #a11d1d;
+  --owner: #fff7e6;
+  color-scheme: light dark;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--wash);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e4eaee;
+    --muted: #9aabb5;
+    --line: #34444e;
+    --paper: #1b252c;
+    --wash: #121a1f;
+    --accent: #7fb3cc;
+    --accent-ink: #0e171c;
+    --error: #ff8a8a;
+    --owner: #2c2618;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 0.75rem; }
+
+.site-header {
+  display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+  padding: 0.75rem 1rem; background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 700; text-decoration: none; color: var(--ink); }
+.site-header nav { display: flex; gap: 1rem; }
+.site-header nav a { text-decoration: none; padding: 0.25rem 0; }
+.site-header nav a.active { border-bottom: 2px solid var(--accent); }
+.who { margin-left: auto; color: var(--muted); }
+
+.page { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+.page.narrow { max-width: 36rem; }
+.lede, .muted { color: var(--muted); }
+.error { color: var(--error); }
+.tag {
+  display: inline-block; margin-left: 0.5rem; padding: 0 0.45rem; border-radius: 999px;
+  font-size: 0.75rem; border: 1px solid var(--line); color: var(--muted); vertical-align: middle;
+}
+
+.heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.filter select, input, textarea, button { font: inherit; }
+
+table.tickets { width: 100%; border-collapse: collapse; background: var(--paper); }
+.tickets th, .tickets td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
+.tickets th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+
+.state {
+  display: inline-block; padding: 0.1rem 0.55rem; border-radius: 4px; font-size: 0.85rem;
+  background: var(--wash); border: 1px solid var(--line); white-space: nowrap;
+}
+
+.intake { display: grid; gap: 1.25rem; max-width: 40rem; }
+.field { display: grid; gap: 0.35rem; }
+.field label { font-weight: 600; }
+.optional, .hint { font-weight: 400; color: var(--muted); font-size: 0.9rem; margin: 0; }
+.field input[type="text"], .field textarea {
+  width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--paper); color: var(--ink);
+}
+.field [aria-invalid="true"] { border-color: var(--error); }
+.field .error { margin: 0; font-size: 0.9rem; }
+.intake button[type="submit"] {
+  justify-self: start; padding: 0.6rem 1.2rem; border: 0; border-radius: 6px;
+  background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer;
+}
+.intake button[disabled] { opacity: 0.7; cursor: progress; }
+
+.breadcrumb { margin: 0 0 0.5rem; color: var(--muted); }
+.status-line { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.triage-reason { padding: 0.6rem 0.8rem; background: var(--paper); border-left: 3px solid var(--accent); }
+.owner-panel { margin-top: 1rem; padding: 0.75rem 1rem; background: var(--owner); border: 1px solid var(--line); border-radius: 6px; }
+.owner-panel p { margin: 0.25rem 0; }
+.screenshot { max-width: 100%; max-height: 24rem; margin-top: 0.5rem; border: 1px solid var(--line); }
+
+.report { margin: 0; display: grid; gap: 0.75rem; }
+.report dt { font-weight: 600; }
+.report dd { margin: 0.15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.timeline { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.event { position: relative; margin: 0 0 1rem; padding: 0.1rem 0 0 1rem; }
+.event::before {
+  content: ""; position: absolute; left: -6px; top: 0.55rem; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--accent);
+}
+.event-owner::before { background: var(--muted); }
+.event-head { display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
+.kind { font-weight: 600; }
+.event-message { margin: 0.15rem 0 0; white-space: pre-wrap; }
+.event details { margin-top: 0.25rem; font-size: 0.85rem; }
+.event pre { overflow-x: auto; padding: 0.5rem; background: var(--paper); border: 1px solid var(--line); }
