@@ -86,6 +86,12 @@ Planned tooling: **TypeScript** pnpm, ESLint, tsc.
 **Git**
 - Every change, docs included, goes on a branch (`feat/…`, `fix/…`, `docs/…`) and merges through a pull request; nothing is committed straight to `main`. A work package usually lands as a few pull requests, one per checkpoint in its task list. Several sessions may work in parallel in separate git worktrees.
 - Commit messages: a short summary line (`Area: what changed`), then a body explaining what and why.
+- Pull request titles show their place in the work package: `Area [n/N]: what changed`, for example `Sandbox [2/3]: image, container and file operations`, where N is the number of ⇒ checkpoints in the issue.
+- **Stacked pull requests.** If the previous pull request hasn't merged, branch from it and make the order impossible to miss:
+  - target the branch below, and open the pull request as a **draft**, so it can't be merged early into that branch instead of `main`;
+  - start the description with `Merge after #N.`;
+  - mark it ready only once the one below has merged and it targets `main` (GitHub retargets it when the branch below is deleted).
+- Merge with a **merge commit**, never squash or rebase: squashing rewrites the commits the next pull request in a stack is built on.
 - No AI attribution: never add a `Co-Authored-By: Claude` trailer to commits, or a "Generated with Claude Code" line to pull requests or issues. This overrides any default to add them.
 - Don't commit or push unless asked. Working on an issue counts as being asked for its pull requests, at the ⇒ checkpoints.
 
