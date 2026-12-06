@@ -45,3 +45,4 @@ What becomes easier, what becomes harder, and what we now have to do.
 | [0010](0010-github-app.md) | A GitHub App for repository access and pull requests | Accepted |
 | [0011](0011-separate-target-app-repository.md) | The target app in its own repository, pinned for evaluation | Accepted |
 | [0012](0012-presidio-redaction.md) | Microsoft Presidio for redacting personal data | Accepted |
+| [0013](0013-docker-sdk-for-python.md) | The Docker SDK for Python to manage sandboxes | Accepted |
