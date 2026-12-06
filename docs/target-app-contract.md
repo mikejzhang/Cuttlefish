@@ -64,6 +64,7 @@ protected:                      # never writable by the agent (spec 7.4)
 | **Every command works with no network access**, after `install` has run once while building the image. | Sandboxes have no outbound network (spec section 9). |
 | **Exit code 0 means success, anything else means failure.** | Verification reads exit codes, not output (spec 7.5). |
 | **`test_e2e` and `test_file` start the app themselves** (for example with Playwright's `webServer` setting) and seed the database first. | One command must run a test with nothing else prepared. |
+| **`test_unit`, `test_e2e` and `test_file` pass extra arguments on to Vitest or Playwright.** Cuttlefish appends reporter options, for example `--reporter=json`, so a package script must end with the test runner's command. | The agent's `run_tests` tool and verification need per-test results ([ARCHITECTURE.md](ARCHITECTURE.md) section 5). |
 | **Tests are deterministic.** No dependence on the current time, randomness or test order. Use a fixed clock and the seed data. | A flaky test makes "fails on the original code" meaningless (spec 13.1). |
 | **`test` finishes in about 2 minutes.** | It runs on every attempt (spec 13.1). |
 | **`seed` always produces the same data**, including the seeded test accounts. | Previews and acceptance tests rely on it (spec 7.6). |
