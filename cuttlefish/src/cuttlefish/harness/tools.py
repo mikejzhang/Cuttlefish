@@ -36,6 +36,7 @@ __all__ = [
     "format_test_run",
     "run_tool",
     "tool_definitions",
+    "tool_input_json",
     "truncate",
 ]
 
