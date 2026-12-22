@@ -52,6 +52,10 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Migrate the dev database to the latest schema | `uv run alembic upgrade head` |
 | Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
 | Run the API (needs `CUTTLEFISH_IDENTITY_KEY` and `CUTTLEFISH_SESSION_SECRET`; `CUTTLEFISH_COOKIE_SECURE=false` for local http) | `uv run cuttlefish-api`, on `CUTTLEFISH_API_HOST`:`CUTTLEFISH_API_PORT` (default `127.0.0.1:8000`) |
+| Install the portal (each worktree needs its own) | `cd portal && pnpm install` |
+| Portal dev server (from `portal/`; proxies `/api`, `/auth` and `/button.js` to the API) | `pnpm dev`, on `CUTTLEFISH_PORTAL_DEV_PORT` (default 5173), calling the API on `CUTTLEFISH_API_PORT` |
+| Portal lint, type check, tests (from `portal/`) | `pnpm lint`, `pnpm typecheck`, `pnpm test` |
+| Build the portal and `button.js` into `portal/dist`, which the API serves | `pnpm build` (from `portal/`) |
 | All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
 | Test without Docker (as CI's first job) | `uv run pytest -m "not docker"` |
 | Sandbox tests only (need Docker and the stand-in at the commit in `tests/sandbox/standin.toml`; the first run builds a 5 GB image, about 10 minutes) | `uv run pytest -m docker` |
@@ -62,7 +66,7 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, type check and tests on
 
 Settings come from environment variables prefixed `CUTTLEFISH_` (or a `cuttlefish/.env` file); see `cuttlefish/src/cuttlefish/config.py`. The default `CUTTLEFISH_DATABASE_URL` matches the Compose file. Tests create and drop their own `<name>_test` database on that server. To run worktrees side by side, share the one Postgres and give each worktree its own database name: in its `cuttlefish/.env`, set for example `CUTTLEFISH_DATABASE_URL=postgresql+psycopg://cuttlefish:cuttlefish@localhost:5432/cuttlefish_harness`. Its tests then use `cuttlefish_harness_test`; create the development database once before migrating it (example at the top of the Compose file).
 
-Planned tooling: **TypeScript** pnpm, ESLint, tsc.
+TypeScript tooling, in `portal/`: pnpm, Vite, ESLint, tsc (TypeScript 6, until typescript-eslint supports 7) and Vitest with Testing Library. `.github/workflows/portal.yml` runs lint, type check, tests and build on pull requests that touch `portal/`.
 
 ## Rules
 

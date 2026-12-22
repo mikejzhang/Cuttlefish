@@ -23,6 +23,7 @@ from cuttlefish.api.redaction import Redactor
 from cuttlefish.api.routes import auth, me, request_types, tickets
 from cuttlefish.api.routes.tickets import SubmissionErrors, SubmissionRejected
 from cuttlefish.api.services import Services
+from cuttlefish.api.static import portal_router
 from cuttlefish.config import Settings, get_settings
 from cuttlefish.db import create_engine, create_session_factory
 from cuttlefish.request_types import load_request_types
@@ -85,6 +86,7 @@ def create_app(
     app.include_router(me.router)
     app.include_router(request_types.router)
     app.include_router(tickets.router)
+    app.include_router(portal_router(settings.portal_dist))  # last: it catches every other path
     return app
 
 
