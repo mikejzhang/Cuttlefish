@@ -24,6 +24,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -33,6 +34,7 @@ from cuttlefish.db.base import Base
 from cuttlefish.lifecycle.states import Actor, Stage, State
 
 __all__ = [
+    "AcceptanceTest",
     "ApprovalMode",
     "Base",
     "ModelCall",
@@ -220,6 +222,42 @@ class ModelCall(Base):
     created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
 
     __table_args__ = (Index("ix_model_calls_ticket_id", "ticket_id"),)
+
+
+class AcceptanceTest(Base):
+    """Each version of a ticket's acceptance test (spec 7.3, ARCHITECTURE.md 5).
+
+    Written by the worker when a Specify run ends: the test it wrote and whether it
+    failed on the original code. When Specify succeeds, that version is saved as
+    **frozen** in the same transaction as the ticket's move to *Implementing*. Verify
+    runs the frozen version, checking its hash, whatever is in the working copy. A
+    re-specified test (7.7) becomes the new frozen version; a ticket has at most one.
+    """
+
+    __tablename__ = "acceptance_tests"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    version: Mapped[int]  # from 1, per ticket
+    path: Mapped[str] = mapped_column(String(500))  # relative to the repository root
+    content: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+    base_commit: Mapped[str] = mapped_column(String(64))  # the commit it was run against
+    failed_on_original: Mapped[bool]
+    frozen: Mapped[bool] = mapped_column(server_default="false")
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("ticket_id", "version"),
+        # Only a test that failed on the original code can be frozen (7.3).
+        CheckConstraint("NOT frozen OR failed_on_original", name="frozen_failed_on_original"),
+        Index(
+            "uq_acceptance_tests_frozen",
+            "ticket_id",
+            unique=True,
+            postgresql_where="frozen",
+        ),
+    )
 
 
 class Screenshot(Base):

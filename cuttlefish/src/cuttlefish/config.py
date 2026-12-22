@@ -70,6 +70,18 @@ class Settings(BaseSettings):
     # call at this many, so lower values let more calls through near the limit.
     max_output_tokens: int = 16_000
 
+    # The agent's tools and loop (ARCHITECTURE.md 5). Tool output longer than the limit
+    # keeps its start and end, so the context stays small (tuned in milestone 3).
+    tool_output_limit_chars: int = 20_000
+    # The longest one `run_command` may take; test runs use sandbox_test_timeout_s.
+    tool_command_timeout_s: int = 10 * 60
+    # Model turns in one pass of the model and tools loop before it stops by itself.
+    # A backstop against a model that never finishes; spend limits still apply first.
+    loop_turn_limit: int = 60
+    # Tries Specify gets at a test that fails on the original code (spec 7.3), counted
+    # afresh on each Specify run. Owner-configurable later (7.9).
+    specify_try_limit: int = 3
+
     @property
     def database_name(self) -> str:
         return make_url(self.database_url).database or "cuttlefish"
