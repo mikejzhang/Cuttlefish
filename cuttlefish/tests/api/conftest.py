@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.api import create_app
+from cuttlefish.api.redaction import Redactor
 from cuttlefish.config import Settings
 from tests.api.tokens import KEY, NOW, sign
 
@@ -35,6 +36,12 @@ def clock() -> Clock:
     return Clock(NOW)
 
 
+@pytest.fixture(scope="session")
+def redactor() -> Redactor:
+    """The real redactor, loaded once: spaCy's model takes a moment to load."""
+    return Redactor()
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
@@ -46,9 +53,12 @@ def settings() -> Settings:
 
 @pytest_asyncio.fixture
 async def client(
-    settings: Settings, session_factory: async_sessionmaker[AsyncSession], clock: Clock
+    settings: Settings,
+    session_factory: async_sessionmaker[AsyncSession],
+    redactor: Redactor,
+    clock: Clock,
 ) -> AsyncIterator[AsyncClient]:
-    app = create_app(settings, sessions=session_factory, clock=clock)
+    app = create_app(settings, sessions=session_factory, redactor=redactor, clock=clock)
     async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
         yield client
 

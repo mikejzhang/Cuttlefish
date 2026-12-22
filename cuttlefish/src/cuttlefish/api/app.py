@@ -4,23 +4,28 @@
     uvicorn.run(app, ...)       # see __main__.py, the `cuttlefish-api` command
 
 `create_app()` checks the settings it needs and refuses to start without them. Tests
-pass in their own settings, session factory and clock.
+pass in their own settings, session factory, redactor and clock.
 """
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
 from cuttlefish.api.identity import MIN_KEY_BYTES
-from cuttlefish.api.routes import auth, me
+from cuttlefish.api.redaction import Redactor
+from cuttlefish.api.routes import auth, me, request_types, tickets
+from cuttlefish.api.routes.tickets import SubmissionErrors, SubmissionRejected
 from cuttlefish.api.services import Services
 from cuttlefish.config import Settings, get_settings
 from cuttlefish.db import create_engine, create_session_factory
+from cuttlefish.request_types import load_request_types
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +40,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     sessions: async_sessionmaker[AsyncSession] | None = None,
+    redactor: Redactor | None = None,
     clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     settings = settings or get_settings()
@@ -42,7 +48,9 @@ def create_app(
         settings=settings,
         identity_key=_identity_key(settings),
         clock=clock,
+        request_types=load_request_types(),
         sessions=sessions,
+        redactor=redactor,
     )
     session_secret = _session_secret(settings)
     if settings.owner_id is None:
@@ -50,6 +58,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        if services.redactor is None:
+            services.redactor = await asyncio.to_thread(Redactor)
         if services.sessions is not None:  # given by the caller, which also disposes of it
             yield
             return
@@ -70,9 +80,18 @@ def create_app(
         same_site="lax",
         https_only=settings.cookie_secure,
     )
+    app.add_exception_handler(SubmissionRejected, _submission_rejected)  # pyright: ignore[reportArgumentType]
     app.include_router(auth.router)
     app.include_router(me.router)
+    app.include_router(request_types.router)
+    app.include_router(tickets.router)
     return app
+
+
+async def _submission_rejected(_: Request, error: SubmissionRejected) -> JSONResponse:
+    """422 with one error per field, each naming the field, for the form to show inline."""
+    body = SubmissionErrors.model_validate({"errors": [vars(e) for e in error.errors]})
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 def _identity_key(settings: Settings) -> bytes:

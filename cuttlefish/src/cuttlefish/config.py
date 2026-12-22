@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     session_max_age_s: int = 8 * 60 * 60
     # Send the session cookie only over HTTPS. Turn off for local development over http.
     cookie_secure: bool = True
+    # The largest screenshot a report may carry.
+    screenshot_max_bytes: int = 5 * 1024 * 1024
     # The built portal (`pnpm build` in portal/), served by the API.
     portal_dist: Path = Path(__file__).resolve().parents[3] / "portal" / "dist"
 
