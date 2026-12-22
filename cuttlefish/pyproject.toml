@@ -11,6 +11,8 @@ dependencies = [
     "en-core-web-sm",
     "fastapi>=0.165.0",
     "itsdangerous>=2.2.0",
+    "langgraph>=1.3.5",
+    "langgraph-checkpoint-postgres>=3.3.0",
     "opentelemetry-api>=1.45.2",
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",
     "opentelemetry-sdk>=1.45.2",

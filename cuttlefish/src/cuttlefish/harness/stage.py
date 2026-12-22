@@ -1,0 +1,94 @@
+"""What the stage graphs share: their state, their runtime context and their outcomes
+(ARCHITECTURE.md 4.2).
+
+**State** is what LangGraph checkpoints after every node: the conversation in
+Anthropic's native format, counters, and the working copy's commit after the last step
+(4.3). It holds only plain data, so it serialises and survives a restart.
+
+**Context** is what a run needs but must never be checkpointed: the gateway, the
+sandbox, the database sessions. The worker builds it for each run (and again on
+resume) and passes it to `astream(..., context=...)`.
+
+**Outcome**: a run ends with exactly one. The worker turns it into a lifecycle
+transition; nothing here writes ticket state (ADR-0004).
+"""
+
+import operator
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from cuttlefish.gateway import ModelGateway
+from cuttlefish.harness.sandbox import SandboxBackend, StageSandbox
+from cuttlefish.harness.tools import Claim, ToolLimits
+from cuttlefish.sandbox import FrozenTest, WorkingCopy
+
+__all__ = [
+    "AcceptanceTestRun",
+    "Outcome",
+    "OutcomeKind",
+    "StageContext",
+    "StageState",
+    "thread_id",
+]
+
+type OutcomeKind = Literal[
+    "test_fails_on_original",  # Specify: a test that fails on the original code (7.3)
+    "no_failing_test",  # Specify: none within the try limit (7.3)
+    "verified",  # Implement: all four checks passed (7.5)
+    "attempts_exhausted",  # Implement: verify failed on the last attempt (7.4)
+    "needs_owner",  # Implement: blocked, with accepted evidence (7.4a)
+    "out_of_budget",  # either: the next model call could exceed the spend limit (7.4)
+]
+
+
+class AcceptanceTestRun(TypedDict):
+    """An acceptance test Specify ran on the original code, for `acceptance_tests`."""
+
+    path: str
+    content: str
+    sha256: str
+    failed_on_original: bool
+    observed: str  # what running it showed, for the requester if no test fails (7.3)
+
+
+class Outcome(TypedDict):
+    kind: OutcomeKind
+    summary: str  # readable, for the timeline and the transition's reason
+    test: NotRequired[AcceptanceTestRun]  # test_fails_on_original
+    evidence: NotRequired[dict[str, Any]]  # needs_owner: kind, path, detail
+
+
+class StageState(TypedDict):
+    ticket_id: int
+    messages: Annotated[list[dict[str, Any]], operator.add]
+    commit: str  # the working copy's commit after the last step
+    turns: NotRequired[int]  # model turns in the current pass of the loop
+    claim: NotRequired[Claim | None]  # how the current pass ended
+    tries: NotRequired[int]  # Specify: tries used in this run
+    attempts: NotRequired[int]  # Implement: the ticket's attempts used
+    tested: NotRequired[Annotated[list[AcceptanceTestRun], operator.add]]  # Specify
+    last_verify: NotRequired[dict[str, Any] | None]  # Implement: the latest verify result
+    outcome: NotRequired[Outcome | None]
+
+
+@dataclass(frozen=True)
+class StageContext:
+    ticket_id: int
+    gateway: ModelGateway
+    sessions: async_sessionmaker[AsyncSession]  # for timeline events
+    backend: SandboxBackend
+    copy: WorkingCopy
+    sandbox: StageSandbox  # started by the worker with the stage's write policy
+    system: str  # the stage's instructions
+    limits: ToolLimits
+    turn_limit: int
+    specify_try_limit: int = 3
+    attempt_limit: int = 3  # the owner's setting (7.9)
+    frozen_test: FrozenTest | None = None  # Implement: the frozen acceptance test
+
+
+def thread_id(ticket_id: int, stage: str, run: int) -> str:
+    """A stage run's checkpoint thread, for example `ticket-42-implement-2` (4.2)."""
+    return f"ticket-{ticket_id}-{stage}-{run}"
