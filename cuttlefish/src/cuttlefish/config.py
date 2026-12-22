@@ -7,6 +7,7 @@ Owner configuration such as limits and the pause flag lives in the database
 
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 
@@ -39,6 +40,22 @@ class Settings(BaseSettings):
     sandbox_output_limit_bytes: int = 256 * 1024
     # How long a single Docker API call may take; image builds take minutes.
     docker_timeout_s: int = 1800
+
+    # The API (`cuttlefish-api`). Worktrees running side by side each set their own port.
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    # The key shared with the target app for its identity tokens (target app contract,
+    # section 4), at least 32 bytes. The API won't start without it.
+    identity_key: SecretStr | None = None
+    # The target app's user ID of the owner (ADR-0009).
+    owner_id: str | None = None
+    # Signs the session cookie. The API won't start without it.
+    session_secret: SecretStr | None = None
+    session_max_age_s: int = 8 * 60 * 60
+    # Send the session cookie only over HTTPS. Turn off for local development over http.
+    cookie_secure: bool = True
+    # The built portal (`pnpm build` in portal/), served by the API.
+    portal_dist: Path = Path(__file__).resolve().parents[3] / "portal" / "dist"
 
     @property
     def database_name(self) -> str:

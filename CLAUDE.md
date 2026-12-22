@@ -51,6 +51,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Test (needs Postgres running) | `uv run pytest` |
 | Migrate the dev database to the latest schema | `uv run alembic upgrade head` |
 | Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
+| Run the API (needs `CUTTLEFISH_IDENTITY_KEY` and `CUTTLEFISH_SESSION_SECRET`; `CUTTLEFISH_COOKIE_SECURE=false` for local http) | `uv run cuttlefish-api`, on `CUTTLEFISH_API_HOST`:`CUTTLEFISH_API_PORT` (default `127.0.0.1:8000`) |
 | All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
 | Test without Docker (as CI's first job) | `uv run pytest -m "not docker"` |
 | Sandbox tests only (need Docker and the stand-in at the commit in `tests/sandbox/standin.toml`; the first run builds a 5 GB image, about 10 minutes) | `uv run pytest -m docker` |
