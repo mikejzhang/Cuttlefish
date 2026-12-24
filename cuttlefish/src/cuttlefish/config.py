@@ -82,6 +82,16 @@ class Settings(BaseSettings):
     # afresh on each Specify run. Owner-configurable later (7.9).
     specify_try_limit: int = 3
 
+    # The worker (`cuttlefish-worker`). Specify clones the target app from
+    # `target_app_source` (a local path or URL) at `target_app_commit`; in milestone 4
+    # the API's mirror of the repository replaces it (ARCHITECTURE.md 6).
+    target_app_source: str | None = None
+    target_app_commit: str = "HEAD"
+    # How often the worker looks for queued and new tickets when it has nothing to do.
+    worker_poll_seconds: float = 2.0
+    # Triage answers in a sentence, so its call needs little output (spec 7.2).
+    triage_max_tokens: int = 1_000
+
     @property
     def database_name(self) -> str:
         return make_url(self.database_url).database or "cuttlefish"
