@@ -217,7 +217,7 @@ async def test_a_stopped_run_resumes_from_its_last_checkpoint(
 
         # Something changes the working copy after the checkpoint; resume puts it back.
         (working_copy.path / "src" / "app.ts").write_text("half-done\n")
-        await context.sandbox.reset_to(stopped["commit"])
+        await context.require_sandbox().reset_to(stopped["commit"])
 
         resumed = implement_graph(checkpointer)
         final = await invoke(resumed, None, context, config)

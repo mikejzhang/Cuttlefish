@@ -67,7 +67,7 @@ def add_loop(builder: StateGraph[StageState, StageContext], *, stage: str, after
         request = ModelRequest(
             messages=state["messages"],  # pyright: ignore[reportArgumentType]  (native dicts)
             system=context.system,
-            tools=tool_definitions(context.sandbox.policy),
+            tools=tool_definitions(context.require_sandbox().policy),
         )
         with get_tracer().start_as_current_span(f"node {MODEL}"):
             try:
@@ -115,6 +115,7 @@ async def _run_tools(
     context: StageContext, stage: str, calls: list[dict[str, Any]], turns: int
 ) -> dict[str, Any]:
     """Run every tool call of one model turn; commit if any may have changed files."""
+    sandbox = context.require_sandbox()
     results: list[dict[str, Any]] = []
     claim: Claim | None = None
     changed = False
@@ -130,7 +131,7 @@ async def _run_tools(
                     Visibility.OWNER,
                     {"stage": stage, "tool": name, "input": tool_input_json(tool_input)},
                 ):
-                    result = await run_tool(context.sandbox, name, tool_input, context.limits)
+                    result = await run_tool(sandbox, name, tool_input, context.limits)
             results.append(
                 {
                     "type": "tool_result",
@@ -144,7 +145,7 @@ async def _run_tools(
         update: dict[str, Any] = {"messages": [{"role": "user", "content": results}]}
         if changed:
             names = ", ".join(sorted({str(call["name"]) for call in calls}))
-            commit = await context.sandbox.commit(f"{stage}, turn {turns}: {names}")
+            commit = await sandbox.commit(f"{stage}, turn {turns}: {names}")
             if commit is not None:
                 update["commit"] = commit
     if claim is not None:

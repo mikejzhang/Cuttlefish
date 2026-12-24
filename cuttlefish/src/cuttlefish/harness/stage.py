@@ -80,13 +80,21 @@ class StageContext:
     sessions: async_sessionmaker[AsyncSession]  # for timeline events
     backend: SandboxBackend
     copy: WorkingCopy
-    sandbox: StageSandbox  # started by the worker with the stage's write policy
+    # Started by the worker with the stage's write policy. None while `verify` runs:
+    # verify starts its own read-only sandboxes, and the stage's must not be running on
+    # the same working copy then (its node_modules volume is mounted inside it).
+    sandbox: StageSandbox | None
     system: str  # the stage's instructions
     limits: ToolLimits
     turn_limit: int
     specify_try_limit: int = 3
     attempt_limit: int = 3  # the owner's setting (7.9)
     frozen_test: FrozenTest | None = None  # Implement: the frozen acceptance test
+
+    def require_sandbox(self) -> StageSandbox:
+        if self.sandbox is None:
+            raise RuntimeError("this node needs the stage's sandbox, and none is running")
+        return self.sandbox
 
 
 def thread_id(ticket_id: int, stage: str, run: int) -> str:

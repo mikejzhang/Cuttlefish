@@ -25,7 +25,8 @@ On resume, the working copy is reset to the commit the latest checkpoint recorde
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, replace
 from typing import cast
 
 from langchain_core.runnables import RunnableConfig
@@ -47,7 +48,7 @@ from cuttlefish.harness.prompts import (
     implement_task,
     specify_task,
 )
-from cuttlefish.harness.sandbox import SandboxBackend
+from cuttlefish.harness.sandbox import SandboxBackend, StageSandbox
 from cuttlefish.harness.specify import specify_graph
 from cuttlefish.harness.stage import (
     AcceptanceTestRun,
@@ -175,25 +176,61 @@ async def run_stage(deps: WorkerDeps, ticket_id: int, spec: StageSpec) -> None:
     else:
         start = await _start(spec, ticket, copy, frozen)
 
-    async with deps.backend.start_sandbox(copy, spec.policy) as sandbox:
-        context = StageContext(
-            ticket_id=ticket_id,
-            gateway=deps.gateway,
-            sessions=deps.sessions,
-            backend=deps.backend,
-            copy=copy,
-            sandbox=sandbox,
-            system=SPECIFY_SYSTEM if spec is SPECIFY else IMPLEMENT_SYSTEM,
-            limits=ToolLimits(
-                output_chars=deps.settings.tool_output_limit_chars,
-                command_timeout_s=deps.settings.tool_command_timeout_s,
-            ),
-            turn_limit=deps.settings.loop_turn_limit,
-            specify_try_limit=deps.settings.specify_try_limit,
-            attempt_limit=owner.attempt_limit,
-            frozen_test=frozen,
-        )
-        await _drive(deps, graph, config, context, start, spec)
+    context = StageContext(
+        ticket_id=ticket_id,
+        gateway=deps.gateway,
+        sessions=deps.sessions,
+        backend=deps.backend,
+        copy=copy,
+        sandbox=None,  # started by `_drive` for the nodes that need it
+        system=SPECIFY_SYSTEM if spec is SPECIFY else IMPLEMENT_SYSTEM,
+        limits=ToolLimits(
+            output_chars=deps.settings.tool_output_limit_chars,
+            command_timeout_s=deps.settings.tool_command_timeout_s,
+        ),
+        turn_limit=deps.settings.loop_turn_limit,
+        specify_try_limit=deps.settings.specify_try_limit,
+        attempt_limit=owner.attempt_limit,
+        frozen_test=frozen,
+    )
+    async with _StageSandbox(deps.backend, copy, spec.policy) as sandbox:
+        await _drive(deps, graph, config, context, start, spec, sandbox)
+
+
+class _StageSandbox:
+    """The stage's sandbox, started when a node needs it and stopped before `verify`.
+
+    Verify starts its own read-only sandboxes on the working copy and cleans its ignored
+    files first; the stage's sandbox must not be running then, as its node_modules volume
+    is mounted inside the working copy. The loop reopens it afterwards.
+    """
+
+    def __init__(self, backend: SandboxBackend, copy: WorkingCopy, policy: WritePolicy) -> None:
+        self._backend = backend
+        self._copy = copy
+        self._policy = policy
+        self._stack: AsyncExitStack | None = None
+        self._sandbox: StageSandbox | None = None
+
+    async def __aenter__(self) -> _StageSandbox:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.stop()
+
+    async def start(self) -> StageSandbox:
+        if self._sandbox is None:
+            stack = AsyncExitStack()
+            self._sandbox = await stack.enter_async_context(
+                self._backend.start_sandbox(self._copy, self._policy)
+            )
+            self._stack = stack
+        return self._sandbox
+
+    async def stop(self) -> None:
+        stack, self._stack, self._sandbox = self._stack, None, None
+        if stack is not None:
+            await stack.aclose()
 
 
 async def _drive(
@@ -203,6 +240,7 @@ async def _drive(
     context: StageContext,
     start: StageState | None,
     spec: StageSpec,
+    sandbox: _StageSandbox,
 ) -> None:
     """Run the graph one node at a time, with the checks and transitions between nodes."""
     ticket_id = context.ticket_id
@@ -223,9 +261,14 @@ async def _drive(
         if await _should_stop(deps, ticket_id, spec):
             logger.info("Ticket %s: stopping before %s", ticket_id, node)
             return
-        if node == VERIFY and await _state(deps, ticket_id) is State.IMPLEMENTING:
-            await _move(deps, ticket_id, State.VERIFYING, "Verifying the change")
-        await _step(graph, None, config, context)
+        if node == VERIFY:
+            await sandbox.stop()
+            if await _state(deps, ticket_id) is State.IMPLEMENTING:
+                await _move(deps, ticket_id, State.VERIFYING, "Verifying the change")
+            step_context = replace(context, sandbox=None)
+        else:
+            step_context = replace(context, sandbox=await sandbox.start())
+        await _step(graph, None, config, step_context)
         snapshot = await graph.aget_state(config)
         values = cast(StageState, snapshot.values)
         if node == VERIFY and not values.get("outcome"):

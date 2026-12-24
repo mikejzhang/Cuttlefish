@@ -86,6 +86,7 @@ class Calls:
     acceptance: list[tuple[FrozenTest, str]] = field(default_factory=list[tuple[FrozenTest, str]])
     verified: list[FrozenTest] = field(default_factory=list[FrozenTest])
     resets: list[str] = field(default_factory=list[str])
+    sandboxes_open_during_verify: list[int] = field(default_factory=list[int])
 
 
 class FakeSandbox:
@@ -146,13 +147,18 @@ class FakeBackend:
     def __init__(self, script: SandboxScript | None = None) -> None:
         self.script = script or SandboxScript()
         self.calls = Calls()
+        self.open_sandboxes = 0
 
     @asynccontextmanager
     async def start_sandbox(
         self, copy: WorkingCopy, policy: WritePolicy
     ) -> AsyncGenerator[FakeSandbox]:
         self.calls.policies.append(policy)
-        yield FakeSandbox(copy, await copy.config(), policy, self.script, self.calls)
+        self.open_sandboxes += 1
+        try:
+            yield FakeSandbox(copy, await copy.config(), policy, self.script, self.calls)
+        finally:
+            self.open_sandboxes -= 1
 
     async def create_working_copy(self, ticket_id: int, source: str, commit: str) -> WorkingCopy:
         return await sandbox.create_working_copy(ticket_id, source, commit)
@@ -170,6 +176,7 @@ class FakeBackend:
 
     async def verify(self, copy: WorkingCopy, test: FrozenTest) -> VerifyResult:
         self.calls.verified.append(test)
+        self.calls.sandboxes_open_during_verify.append(self.open_sandboxes)
         if self.script.verify_results:
             return self.script.verify_results.popleft()
         return verify_result()
