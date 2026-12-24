@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.10, November 2026.*
+*Version 0.11, December 2026.*
 
 ## 1. Summary
 
@@ -123,7 +123,7 @@ Every ticket gets exactly one outcome:
 
 - The agent changes application code only. It never edits existing tests, CI configuration, secrets or Cuttlefish itself.
 - Every ticket's work happens in its own isolated environment. A failed or misbehaving attempt can't affect other tickets or the real app.
-- Each ticket has a **maximum number of attempts** and a **maximum spend**. When either is reached, it moves to *Failed*, with a summary of what was tried.
+- Each ticket has a **maximum number of attempts** and a **maximum spend**. When either is reached, it moves to *Failed*, with a summary of what was tried. The spend limit applies while the acceptance test is being written (7.3) too.
 - **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit (7.7).
 - **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing*, *Verifying* or *Re-verifying* (7.7) at once.
   - Whenever a ticket needs the agent, it enters *Queued*: after triage, after a rejection, when the owner sends a *Needs owner* ticket back or retries a *Failed* one, and after approval. If the agent is free, it's picked up at once.
@@ -212,7 +212,7 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 - Pause the pipeline. New requests are still accepted and queued, but Cuttlefish does no automated work:
   - A ticket in progress finishes its current step, stops, and resumes from there when the pipeline is unpaused.
   - Approvals made during a pause are recorded. The rebase, re-run of checks and pull request (7.7) happen once unpaused.
-- Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset. Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
+- Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset, or to *Specifying* if it failed before its acceptance test was written. Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
 - Configure attempt limits, spend limits, preview expiry, the rejection limit, the approval mode, the approval timeout and the large-change threshold.
 - Approve or reject tickets in *Expired, no response* on the requester's behalf.
 - Resolve rejection comments flagged as neither "fix is wrong" nor "misunderstood the bug" (7.7).
@@ -230,6 +230,7 @@ Other exits:
   Triaging              → Duplicate | Needs more info | Out of scope
   Needs more info       → Triaging                        (requester resubmits, 7.2)
   Specifying            → Needs more info                 (no failing test within the attempt limit)
+                        → Failed                          (spend limit)
   Implementing          → Failed                          (attempt or spend limit)
                         → Needs owner                     (with evidence)
   Verifying             → Failed                          (verify failed on the last attempt)
@@ -245,6 +246,7 @@ Other exits:
   Needs owner           → Queued → Implementing           (owner sends it back)
                         → Cancelled
   Failed                → Queued → Implementing           (owner retries)
+                        → Queued → Specifying             (owner retries, no acceptance test yet)
   Duplicate | Out of scope | Needs more info
                         → Queued → Specifying             (owner overrides triage, 7.2)
 

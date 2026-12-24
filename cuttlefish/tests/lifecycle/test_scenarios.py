@@ -367,3 +367,25 @@ async def test_every_transition_has_a_timeline_event(db_session: AsyncSession) -
     tickets, transitions, events = await row_counts(db_session)
     assert tickets == 1
     assert transitions == events == len(PATH_TO_PREVIEW) + 4
+
+
+async def test_spend_limit_reached_while_specifying(db_session: AsyncSession) -> None:
+    """7.4: the spend limit applies in Specify too; 7.9: the owner retries from Specify,
+    since there is no acceptance test to implement against yet."""
+    ticket = await triaged_and_claimed(db_session)
+    ticket = await move(db_session, ticket, (S.FAILED, "Spend limit reached"))
+    # Failed doesn't hold the agent.
+    assert await claim_next(db_session) is None
+    ticket = await enqueue(db_session, ticket, Stage.SPECIFY, "Raised the limit", OWN)
+    ticket = await claim(db_session, ticket)
+    assert ticket.state is S.SPECIFYING
+
+    assert await history(db_session, ticket.id) == [
+        (None, S.RECEIVED),
+        (S.RECEIVED, S.TRIAGING),
+        (S.TRIAGING, S.QUEUED),
+        (S.QUEUED, S.SPECIFYING),
+        (S.SPECIFYING, S.FAILED),
+        (S.FAILED, S.QUEUED),
+        (S.QUEUED, S.SPECIFYING),
+    ]
