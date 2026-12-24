@@ -63,7 +63,24 @@ jobs:
     # The first step builds the sandbox image (about 10 minutes); the tests run real
     # Next.js builds and Playwright.
     timeout-minutes: 60
+    services:
+      # For the end-to-end test (tests/e2e/), which runs the worker on real tickets.
+      # Same as the Python job's.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cuttlefish
+          POSTGRES_PASSWORD: cuttlefish
+          POSTGRES_DB: cuttlefish
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cuttlefish"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     env:
+      CUTTLEFISH_DATABASE_URL: postgresql+psycopg://cuttlefish:cuttlefish@localhost:5432/cuttlefish
       CUTTLEFISH_TEST_STANDIN: ${{ github.workspace }}/cuttlefish-standin
       # Fail, don't skip, if Docker or the stand-in is missing.
       CUTTLEFISH_REQUIRE_DOCKER_TESTS: "1"

@@ -101,6 +101,22 @@ async def test_a_ticket_goes_from_queued_to_preview_ready(
     assert not await agent_step(deps)  # nothing left to do
 
 
+async def test_the_stage_sandbox_is_stopped_while_verify_runs(
+    make_deps: MakeDeps, backend: FakeBackend, queued: int
+) -> None:
+    """Verify cleans the working copy and starts its own sandboxes; the Implement
+    sandbox, with its node_modules volume mounted in that copy, must not be running.
+    After a failed verify the loop starts the sandbox again."""
+    backend.script.verify_results.append(verify_result(failing=[FULL_SUITE]))
+    deps, _ = make_deps({"specify": SPECIFY_REPLIES, "implement": [FIX, FINISH_FIX, FINISH_FIX]})
+
+    await agent_step(deps)
+    await agent_step(deps)
+
+    assert backend.calls.sandboxes_open_during_verify == [0, 0]
+    assert backend.open_sandboxes == 0  # and none is left running afterwards
+
+
 async def test_a_failed_verify_goes_back_to_implementing_in_the_same_run(
     make_deps: MakeDeps,
     session_factory: async_sessionmaker[AsyncSession],

@@ -60,6 +60,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
 | Test without Docker (as CI's first job) | `uv run pytest -m "not docker"` |
 | Sandbox tests only (need Docker and the stand-in at the commit in `tests/sandbox/standin.toml`; the first run builds a 5 GB image, about 10 minutes) | `uv run pytest -m docker` |
+| End-to-end test only: a fake model fixes a planted bug in the real stand-in sandbox (needs what the sandbox tests need; about a minute once the image is built) | `uv run pytest tests/e2e -m docker` |
 | Use a stand-in clone elsewhere than `../cuttlefish-standin` | `CUTTLEFISH_TEST_STANDIN=/path/to/clone uv run pytest -m docker` |
 | List and remove leftover sandbox containers | `docker ps -a --filter label=cuttlefish.sandbox`, then `docker rm -f <names>` |
 

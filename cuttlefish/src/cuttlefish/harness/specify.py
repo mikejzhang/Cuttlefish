@@ -100,7 +100,8 @@ async def run_on_original(state: StageState, runtime: Runtime[StageContext]) -> 
 
 
 async def _claimed_test(context: StageContext, path: str) -> tuple[FrozenTest | None, str]:
-    rules = context.sandbox.config.rules
+    sandbox = context.require_sandbox()
+    rules = sandbox.config.rules
     try:
         path = normalise_path(path)
     except InvalidPath as error:
@@ -108,7 +109,7 @@ async def _claimed_test(context: StageContext, path: str) -> tuple[FrozenTest | 
     if not rules.in_acceptance_tests_dir(path):
         return None, f"{path} is not in {rules.acceptance_tests_dir}/"
     try:
-        content = await context.sandbox.read_file(path)
+        content = await sandbox.read_file(path)
     except ToolError as error:
         return None, f"`finish` named {path}, but it could not be read: {error}"
     return FrozenTest.of(path, content), ""
