@@ -46,6 +46,7 @@ SECTION_8: set[Key] = {
     (S.TRIAGING, S.OUT_OF_SCOPE, None, SYS),
     (S.NEEDS_MORE_INFO, S.TRIAGING, None, REQ),
     (S.SPECIFYING, S.NEEDS_MORE_INFO, None, SYS),
+    (S.SPECIFYING, S.FAILED, None, SYS),
     (S.IMPLEMENTING, S.FAILED, None, SYS),
     (S.IMPLEMENTING, S.NEEDS_OWNER, None, SYS),
     (S.VERIFYING, S.FAILED, None, SYS),
@@ -69,6 +70,7 @@ SECTION_8: set[Key] = {
     (S.APPROVED, S.NOT_MERGED, None, SYS),
     (S.NEEDS_OWNER, S.QUEUED, Q.IMPLEMENT, OWN),
     (S.FAILED, S.QUEUED, Q.IMPLEMENT, OWN),
+    (S.FAILED, S.QUEUED, Q.SPECIFY, OWN),
     # Owner overrides triage
     (S.DUPLICATE, S.QUEUED, Q.SPECIFY, OWN),
     (S.OUT_OF_SCOPE, S.QUEUED, Q.SPECIFY, OWN),
@@ -239,6 +241,13 @@ def test_owner_can_override_triage_even_at_the_resubmission_limit() -> None:
 def test_retrying_a_failed_ticket_resets_attempts() -> None:
     plan = check_transition(snapshot(S.FAILED, attempts=3), S.QUEUED, OWN, Q.IMPLEMENT)
     assert plan.counters.attempts == 0
+
+
+def test_a_ticket_that_failed_in_specify_can_be_retried_from_specify() -> None:
+    plan = check_transition(snapshot(S.FAILED), S.QUEUED, OWN, Q.SPECIFY)
+    assert (plan.queued_for, plan.counters.attempts) == (Q.SPECIFY, 0)
+    with pytest.raises(TransitionNotAllowed, match="only owner"):
+        check_transition(snapshot(S.FAILED), S.QUEUED, SYS, Q.SPECIFY)
 
 
 def test_sending_back_from_needs_owner_keeps_attempts() -> None:

@@ -220,6 +220,7 @@ TRANSITIONS: tuple[Move, ...] = (
         why="requester resubmits (7.2)",
     ),
     Move(_from(State.SPECIFYING), State.NEEDS_MORE_INFO, SYSTEM, why="no failing test"),
+    Move(_from(State.SPECIFYING), State.FAILED, SYSTEM, why="spend limit"),
     Move(_from(State.IMPLEMENTING), State.FAILED, SYSTEM, why="attempt or spend limit"),
     Move(_from(State.IMPLEMENTING), State.NEEDS_OWNER, SYSTEM, why="blocked, with evidence"),
     Move(
@@ -297,6 +298,17 @@ TRANSITIONS: tuple[Move, ...] = (
         Stage.IMPLEMENT,
         effect=_reset_attempts,
         why="owner retries (7.9)",
+    ),
+    # A ticket that failed before its acceptance test was written (spend limit in
+    # Specifying) is retried from Specify. Whoever retries picks the stage: the rules
+    # allow both, as they can't see whether the ticket has a frozen test.
+    Move(
+        _from(State.FAILED),
+        State.QUEUED,
+        OWNER,
+        Stage.SPECIFY,
+        effect=_reset_attempts,
+        why="owner retries before an acceptance test exists (7.9)",
     ),
     # Owner overrides triage (7.2)
     Move(
