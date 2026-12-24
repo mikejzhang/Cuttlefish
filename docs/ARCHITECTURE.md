@@ -79,7 +79,7 @@ Cuttlefish is a **workflow that contains agents** ([ADR-0004](adr/0004-two-layer
 | Who decides the next step | Code and people | The model inside a stage; code at the edges |
 | Durable for | Days or weeks (approval waits, preview expiry) | Minutes (one stage run) |
 
-**The boundary:** a stage run starts when the worker takes a ticket from the queue, and ends with exactly one **outcome** (for example *test written and fails on original*, *verified*, *needs owner with evidence*, *attempt limit reached*). The worker turns that outcome into one lifecycle transition. LangGraph never writes ticket state; the lifecycle never looks inside a stage's checkpoints.
+**The boundary:** a stage run starts when the worker takes a ticket from the queue, and ends with exactly one **outcome** (for example *test written and fails on original*, *verified*, *needs owner with evidence*, *attempt limit reached*). The worker turns that outcome into one lifecycle transition. Inside an Implement run, the worker also makes the *Implementing ⇄ Verifying* transitions at the `verify` node's boundary: one before it runs, and one back after a failed verify with attempts left (which counts the attempt). Those are the only transitions made mid-run. LangGraph never writes ticket state; the lifecycle never looks inside a stage's checkpoints.
 
 ### 4.1 Outer layer: the lifecycle state machine
 

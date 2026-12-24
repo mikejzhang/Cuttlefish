@@ -52,6 +52,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Migrate the dev database to the latest schema | `uv run alembic upgrade head` |
 | Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
 | Run the API (needs `CUTTLEFISH_IDENTITY_KEY` and `CUTTLEFISH_SESSION_SECRET`; `CUTTLEFISH_COOKIE_SECURE=false` for local http) | `uv run cuttlefish-api`, on `CUTTLEFISH_API_HOST`:`CUTTLEFISH_API_PORT` (default `127.0.0.1:8000`) |
+| Run the worker (agent and triage loops; needs `CUTTLEFISH_TARGET_APP_SOURCE`, and `CUTTLEFISH_MODEL=fake:<path>` to run without the real model) | `uv run cuttlefish-worker` |
 | Install the portal (each worktree needs its own) | `cd portal && pnpm install` |
 | Portal dev server (from `portal/`; proxies `/api`, `/auth` and `/button.js` to the API) | `pnpm dev`, on `CUTTLEFISH_PORTAL_DEV_PORT` (default 5173), calling the API on `CUTTLEFISH_API_PORT` |
 | Portal lint, type check, tests (from `portal/`) | `pnpm lint`, `pnpm typecheck`, `pnpm test` |
