@@ -8,18 +8,28 @@ Typical use:
 
 from cuttlefish.gateway.clients import (
     AnthropicClient,
+    Effort,
     ModelCallSpec,
     ModelClient,
     ModelRequest,
     make_client,
 )
-from cuttlefish.gateway.gateway import BudgetExceeded, ModelGateway, ticket_spend
+from cuttlefish.gateway.gateway import (
+    CONTEXT_WINDOW,
+    BudgetExceeded,
+    ContextTooLong,
+    ModelGateway,
+    ticket_spend,
+)
 from cuttlefish.gateway.prices import PRICES, ModelPrice, TokenUsage, UnknownModel, price_of
 
 __all__ = [
+    "CONTEXT_WINDOW",
     "PRICES",
     "AnthropicClient",
     "BudgetExceeded",
+    "ContextTooLong",
+    "Effort",
     "ModelCallSpec",
     "ModelClient",
     "ModelGateway",

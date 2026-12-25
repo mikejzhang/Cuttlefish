@@ -11,7 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.db.models import ModelCall, Ticket
 from cuttlefish.gateway import (
+    CONTEXT_WINDOW,
     BudgetExceeded,
+    ContextTooLong,
     ModelCallSpec,
     ModelGateway,
     ModelRequest,
@@ -206,3 +208,51 @@ def test_a_model_without_a_price_is_refused_at_start_up(
     fake = FakeModel("claude-mystery-1", {})
     with pytest.raises(UnknownModel):
         ModelGateway(fake, "claude-mystery-1", session_factory, max_output_tokens=100)
+
+
+async def test_a_call_too_long_for_the_context_window_is_refused(
+    session_factory: async_sessionmaker[AsyncSession],
+    make_gateway: MakeGateway,
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ticket_id = await make_ticket(session_factory, limit="1000")
+    gateway, fake = make_gateway({"implement": [REPLY]}, max_output_tokens=1000)
+
+    async def huge(spec: ModelCallSpec) -> int:
+        return CONTEXT_WINDOW - 999  # with 1000 output tokens, one too many
+
+    monkeypatch.setattr(fake, "count_tokens", huge)
+
+    with pytest.raises(ContextTooLong) as refused:
+        await gateway.call(ticket_id, "implement", REQUEST)
+
+    assert (refused.value.input_tokens, refused.value.max_tokens) == (CONTEXT_WINDOW - 999, 1000)
+    assert fake.calls == []
+    assert await model_calls(session_factory) == []
+    [span] = spans.get_finished_spans()
+    assert span.status.status_code is StatusCode.ERROR
+
+
+async def test_a_refusal_is_recorded_with_its_category(
+    session_factory: async_sessionmaker[AsyncSession],
+    make_gateway: MakeGateway,
+    spans: InMemorySpanExporter,
+) -> None:
+    ticket_id = await make_ticket(session_factory)
+    refusal = FakeReply(
+        content=({"type": "text", "text": ""},),
+        stop_reason="refusal",
+        stop_details={"type": "refusal", "category": "cyber", "explanation": None},
+        usage=FakeUsage(input_tokens=1000, output_tokens=5),
+    )
+    gateway, _ = make_gateway({"implement": [refusal]})
+
+    message = await gateway.call(ticket_id, "implement", REQUEST)
+
+    assert message.stop_reason == "refusal"
+    assert len(await model_calls(session_factory)) == 1  # a refused call still costs
+    [span] = spans.get_finished_spans()
+    attributes = dict(span.attributes or {})
+    assert attributes["gen_ai.response.finish_reasons"] == ("refusal",)
+    assert attributes["cuttlefish.refusal.category"] == "cyber"

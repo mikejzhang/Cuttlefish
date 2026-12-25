@@ -8,6 +8,10 @@ from pathlib import Path
 import pytest
 from anthropic.types import Message
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.config import Settings
@@ -75,3 +79,24 @@ def make_deps(
         return deps, fake
 
     return make
+
+
+# --- Traces ------------------------------------------------------------------------------
+
+_EXPORTER = InMemorySpanExporter()
+
+
+@pytest.fixture
+def spans() -> InMemorySpanExporter:
+    """Every span the code under test finishes, through the process's global tracer.
+
+    The worker and the harness use `get_tracer()`, the global provider, which can only
+    be set once per process: the first test to ask installs one with an in-memory
+    exporter, and each test starts with it empty.
+    """
+    if not isinstance(trace.get_tracer_provider(), TracerProvider):
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(_EXPORTER))
+        trace.set_tracer_provider(provider)
+    _EXPORTER.clear()
+    return _EXPORTER

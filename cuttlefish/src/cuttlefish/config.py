@@ -6,6 +6,7 @@ Owner configuration such as limits and the pause flag lives in the database
 """
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -69,6 +70,10 @@ class Settings(BaseSettings):
     # The most output tokens one model call may produce. The budget check prices every
     # call at this many, so lower values let more calls through near the limit.
     max_output_tokens: int = 16_000
+    # How hard the model thinks and works (`output_config.effort`): low, medium, high,
+    # xhigh or max. Thinking tokens are output, so `max_output_tokens` caps them too.
+    stage_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    triage_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
 
     # The agent's tools and loop (ARCHITECTURE.md 5). Tool output longer than the limit
     # keeps its start and end, so the context stays small (tuned in milestone 3).
@@ -81,6 +86,9 @@ class Settings(BaseSettings):
     # Tries Specify gets at a test that fails on the original code (spec 7.3), counted
     # afresh on each Specify run. Owner-configurable later (7.9).
     specify_try_limit: int = 3
+    # Files listed in the repository overview at the start of each stage's prompt. A
+    # larger repository is listed up to this many, and the model uses list_files.
+    repo_overview_files: int = 2_000
 
     # The worker (`cuttlefish-worker`). Specify clones the target app from
     # `target_app_source` (a local path or URL) at `target_app_commit`; in milestone 4
