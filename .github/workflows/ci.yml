@@ -10,8 +10,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which files the pull request changes. When it changes only docs, the jobs below
+  # are skipped. A skipped job counts as passing, so the required check still reports
+  # (a workflow-level `paths-ignore` would leave it waiting forever). Pushes to main
+  # always run everything.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      # A pull request is checked out as its merge into the base branch, so the merge
+      # commit's first parent is the base and the diff between them is the change.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Look for changes outside docs
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only HEAD^1 HEAD > changed.txt
+          echo "Changed files:"; cat changed.txt
+          # Docs: anything under docs/, .claude/ or the issue templates, and any .md file.
+          if grep -Evq '^(docs/|\.claude/|\.github/ISSUE_TEMPLATE/)|\.md$' changed.txt; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only docs changed: skipping the checks."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   python:
     name: Python (lint, types, tests)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       # Same image and credentials as deploy/compose.dev.yml.
@@ -59,6 +96,8 @@ jobs:
 
   sandbox:
     name: Sandbox (Docker, on the stand-in)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # The first step builds the sandbox image (about 10 minutes); the tests run real
     # Next.js builds and Playwright.
@@ -121,3 +160,23 @@ jobs:
       - name: Remove leftover sandboxes
         if: always()
         run: docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f
+
+  # The one check branch protection requires. It passes when every job above passed or
+  # was skipped, so adding or renaming a job never needs a change to the ruleset.
+  ci-passed:
+    name: CI passed
+    needs: [changes, python, sandbox]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "A job ended with: $result"; exit 1 ;;
+            esac
+          done
