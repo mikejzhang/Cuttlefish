@@ -5,6 +5,7 @@ temporary folder. Each test gets its own workspaces directory.
 """
 
 import os
+import socket
 import subprocess
 import tomllib
 from collections.abc import AsyncIterator
@@ -105,15 +106,40 @@ def _unavailable(reason: str) -> None:
     pytest.skip(reason)
 
 
-@pytest.fixture(scope="session")
-def standin_source() -> Path:
-    """A local clone of the stand-in that has the pinned commit, with Docker running."""
+def docker_unavailable() -> str | None:
+    """Why Docker can't be reached, or None if it can.
+
+    The Docker library leaks a socket when it can't connect, and the warning at exit
+    fails the whole run (filterwarnings = error). So a local socket is tried first.
+    """
+    host = os.environ.get("DOCKER_HOST", "unix:///var/run/docker.sock")
+    if host.startswith("unix://"):
+        path = host.removeprefix("unix://")
+        with socket.socket(socket.AF_UNIX) as probe:
+            try:
+                probe.connect(path)
+            except OSError as error:
+                return f"Docker is not available: no socket at {path} ({error})"
     try:
         client = docker.from_env()
         client.ping()
         client.close()
     except docker.errors.DockerException as error:
-        _unavailable(f"Docker is not available: {error}")
+        return f"Docker is not available: {error}"
+    return None
+
+
+# Whether this session reached Docker, and so may have started sandboxes to remove.
+_docker_reached = False
+
+
+@pytest.fixture(scope="session")
+def standin_source() -> Path:
+    """A local clone of the stand-in that has the pinned commit, with Docker running."""
+    global _docker_reached
+    if reason := docker_unavailable():
+        _unavailable(reason)
+    _docker_reached = True
     repo, pin = standin_path(), standin_pin()
     try:
         run_git(repo, "cat-file", "-e", f"{pin.commit}^{{commit}}")
@@ -125,6 +151,8 @@ def standin_source() -> Path:
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _remove_this_runs_sandboxes() -> AsyncIterator[None]:
     yield
+    if not _docker_reached:  # no sandboxes, and Docker may not be running
+        return
     with suppress(docker.errors.DockerException):
         await remove_sandboxes(run=RUN_ID)
 

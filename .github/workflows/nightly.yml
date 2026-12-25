@@ -1,0 +1,200 @@
+name: Nightly
+
+# Runs every test on main both ways, on one worker and on several at once, and compares
+# each test's outcome (tests/results.py). Pull requests already do this for the tests
+# that don't need Docker (ci.yml); the Docker tests run only in parallel there, because a
+# second run would double the slowest job. So a Docker test that passes in parallel only
+# by luck is caught here, within a day. Quarantined tests (tests/quarantine.py) run here
+# too. Any problem opens an issue, or adds to the open one. Nothing is retried.
+
+on:
+  schedule:
+    - cron: "0 4 * * *"  # 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  CUTTLEFISH_DATABASE_URL: postgresql+psycopg://cuttlefish:cuttlefish@localhost:5432/cuttlefish
+
+jobs:
+  fast:
+    name: Tests without Docker, both ways
+    runs-on: ubuntu-latest
+    services:
+      postgres:  # as in ci.yml
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cuttlefish
+          POSTGRES_PASSWORD: cuttlefish
+          POSTGRES_DB: cuttlefish
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cuttlefish"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    defaults:
+      run:
+        working-directory: cuttlefish
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: cuttlefish/uv.lock
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Test
+        run: |
+          seed="$((RANDOM * 32768 + RANDOM))"
+          echo "Seed $seed. Reproduce: uv run pytest -m \"not docker\" --randomly-seed=$seed [-n 4]"
+          echo "Seed $seed" >> "$GITHUB_STEP_SUMMARY"
+          export HOME="$RUNNER_TEMP/home" && mkdir "$HOME"
+          status=0
+          .venv/bin/pytest -m "not docker" --randomly-seed="$seed" \
+            --junitxml="$RUNNER_TEMP/one.xml" || status=1
+          .venv/bin/pytest -m "not docker" --randomly-seed="$seed" -n 4 \
+            --junitxml="$RUNNER_TEMP/four.xml" || status=1
+          .venv/bin/python -m tests.results compare \
+            "one worker=$RUNNER_TEMP/one.xml" "4 workers=$RUNNER_TEMP/four.xml" \
+            | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          exit "$status"
+
+  docker:
+    name: Docker tests, both ways
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:  # as in ci.yml
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cuttlefish
+          POSTGRES_PASSWORD: cuttlefish
+          POSTGRES_DB: cuttlefish
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cuttlefish"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      CUTTLEFISH_TEST_STANDIN: ${{ github.workspace }}/cuttlefish-standin
+      CUTTLEFISH_REQUIRE_DOCKER_TESTS: "1"
+    defaults:
+      run:
+        working-directory: cuttlefish
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the stand-in pin
+        id: pin
+        run: >-
+          python3 -c "import tomllib;
+          print('commit=' + tomllib.load(open('tests/sandbox/standin.toml', 'rb'))['commit'])"
+          >> "$GITHUB_OUTPUT"
+
+      - name: Check out the stand-in at the pinned commit
+        uses: actions/checkout@v7
+        with:
+          repository: mikejzhang/cuttlefish-standin
+          ref: ${{ steps.pin.outputs.commit }}
+          ssh-key: ${{ secrets.STANDIN_DEPLOY_KEY }}
+          persist-credentials: false
+          path: cuttlefish-standin
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: cuttlefish/uv.lock
+
+      - name: Install
+        run: uv sync --locked
+
+      # The image ci.yml saved for main, under the same key. Only restored here: on a
+      # miss the tests build it, and ci.yml saves it on the next push to main.
+      - name: Restore the sandbox image
+        id: image-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/sandbox-image.tar.zst
+          key: sandbox-image-${{ hashFiles('deploy/sandbox/Dockerfile', 'cuttlefish/src/cuttlefish/sandbox/image.py', 'cuttlefish/tests/sandbox/standin.toml') }}
+
+      - name: Load the sandbox image
+        if: steps.image-cache.outputs.cache-hit == 'true'
+        run: |
+          zstd -dc "$RUNNER_TEMP/sandbox-image.tar.zst" | docker load
+          rm "$RUNNER_TEMP/sandbox-image.tar.zst"
+
+      - name: Test
+        run: |
+          seed="$((RANDOM * 32768 + RANDOM))"
+          echo "Seed $seed. Reproduce: uv run pytest -m docker --randomly-seed=$seed [-n 2]"
+          echo "Seed $seed" >> "$GITHUB_STEP_SUMMARY"
+          export HOME="$RUNNER_TEMP/home" && mkdir "$HOME"
+          status=0
+          .venv/bin/pytest -m docker --randomly-seed="$seed" \
+            --junitxml="$RUNNER_TEMP/one.xml" || status=1
+          docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f
+          .venv/bin/pytest -m docker --randomly-seed="$seed" -n 2 \
+            --junitxml="$RUNNER_TEMP/two.xml" || status=1
+          .venv/bin/python -m tests.results compare \
+            "one worker=$RUNNER_TEMP/one.xml" "2 workers=$RUNNER_TEMP/two.xml" \
+            | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          exit "$status"
+
+      - name: Remove leftover sandboxes
+        if: always()
+        run: docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f
+
+  # One open issue collects the failures: a new one if none is open, otherwise a comment
+  # on it. It links the run (whose summary lists the tests) and the commits since the
+  # last night that passed, which narrows down the cause.
+  report:
+    name: Report a failure
+    needs: [fast, docker]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Nightly tests failed or differed between runs
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SHA: ${{ github.sha }}
+      FAST: ${{ needs.fast.result }}
+      DOCKER: ${{ needs.docker.result }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          last_good="$(gh run list --workflow nightly.yml --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // empty')"
+          if [ -n "$last_good" ]; then
+            since="Commits since the last night that passed: $GITHUB_SERVER_URL/$GH_REPO/compare/${last_good:0:12}...${SHA:0:12}"
+          else
+            since="No earlier night has passed."
+          fi
+          body="$(printf '%s\n\n%s\n\n%s\n\n%s\n' \
+            "The nightly run at ${SHA:0:12} failed: $RUN_URL" \
+            "Tests without Docker: $FAST. Docker tests: $DOCKER. The run's summary lists each test that failed or differed, with the seed to reproduce it." \
+            "$since" \
+            "Fix the test (or the code), or quarantine it with @pytest.mark.quarantine(issue=<this issue>) until it is fixed.")"
+          number="$(gh issue list --state open --search "in:title \"$TITLE\"" \
+            --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
