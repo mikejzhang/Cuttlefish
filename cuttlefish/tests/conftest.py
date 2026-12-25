@@ -2,15 +2,17 @@
 
 Database tests run against a real Postgres (deploy/compose.dev.yml locally, a service
 container in CI). The test session creates its own database next to the one in
-CUTTLEFISH_DATABASE_URL, named `<name>_test`, migrates it to head and drops it at the
-end. Each test that asks for `session_factory` or `db_session` starts with empty
-tables, apart from the default settings row. Tests commit for real, because
+CUTTLEFISH_DATABASE_URL, named `<name>_test` (`<name>_test_gw0` and so on for each
+pytest-xdist worker), migrates it to head and drops it at the end. Each test that asks
+for `session_factory` or `db_session` starts with empty tables, apart from the default
+settings row. Tests commit for real, because
 `transition()` and the queue's concurrency depend on real transactions, so cleanup is
 by truncation rather than rollback.
 
 Tests that don't use these fixtures don't need Postgres.
 """
 
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
 
@@ -27,7 +29,11 @@ from tests.database import alembic_config, temporary_database
 
 
 def _test_database_name(suffix: str) -> str:
-    return f"{make_url(get_settings().database_url).database}_{suffix}"
+    name = f"{make_url(get_settings().database_url).database}_{suffix}"
+    # Under pytest-xdist each worker process (gw0, gw1, ...) gets its own databases, so
+    # workers never drop or truncate each other's.
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    return f"{name}_{worker}" if worker else name
 
 
 @pytest_asyncio.fixture(scope="session")

@@ -10,11 +10,15 @@ the commit it was first built from.
 """
 
 import asyncio
+import fcntl
 import hashlib
 import io
 import json
 import logging
 import tarfile
+import tempfile
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -122,15 +126,41 @@ async def ensure_image(
 ) -> str:
     """Return the tag of the sandbox image for `commit`, building it if needed.
 
-    `repo` is any git repository that has the commit (a ticket's working copy)."""
+    `repo` is any git repository that has the commit (a ticket's working copy). Callers
+    on the same computer that need the same missing image wait for one build, rather
+    than each building it (parallel test workers, for example)."""
     recipe = await image_recipe(repo, commit, config)
     if await asyncio.to_thread(_has_image, client, recipe.tag, recipe.recipe):
         return recipe.tag
-    archive = await git_bytes("archive", "--format=tar", commit, "--", *recipe.files, cwd=repo)
-    context = _with_dockerfile(archive, recipe.dockerfile)
-    log.info("building sandbox image %s from %s", recipe.tag, commit[:12])
-    await asyncio.to_thread(_build, client, context, recipe.tag, recipe.args, commit, recipe.recipe)
+    async with _build_lock(recipe.recipe):
+        # Another caller may have built it while this one waited.
+        if await asyncio.to_thread(_has_image, client, recipe.tag, recipe.recipe):
+            return recipe.tag
+        archive = await git_bytes("archive", "--format=tar", commit, "--", *recipe.files, cwd=repo)
+        context = _with_dockerfile(archive, recipe.dockerfile)
+        log.info("building sandbox image %s from %s", recipe.tag, commit[:12])
+        await asyncio.to_thread(
+            _build, client, context, recipe.tag, recipe.args, commit, recipe.recipe
+        )
     return recipe.tag
+
+
+def build_lock_path(recipe: str) -> Path:
+    """The lock file that one image's builders share. In the system's temporary folder,
+    so every process on the computer (each with its own settings) finds the same one."""
+    return Path(tempfile.gettempdir()) / f"cuttlefish-sandbox-image-{recipe[:24]}.lock"
+
+
+@asynccontextmanager
+async def _build_lock(recipe: str) -> AsyncGenerator[None]:
+    """Hold an exclusive lock on the recipe's lock file. The operating system releases
+    it if the process dies, so a crashed build never blocks the next one."""
+    lock = await asyncio.to_thread(build_lock_path(recipe).open, "a")
+    try:
+        await asyncio.to_thread(fcntl.flock, lock, fcntl.LOCK_EX)
+        yield
+    finally:
+        lock.close()  # closing the file releases the lock
 
 
 def _has_image(client: docker.DockerClient, tag: str, recipe: str) -> bool:

@@ -173,8 +173,11 @@ jobs:
           zstd -dc "$RUNNER_TEMP/sandbox-image.tar.zst" | docker load
           rm "$RUNNER_TEMP/sandbox-image.tar.zst"
 
+      # Two workers (pytest-xdist): the runner has 4 CPUs and 16 GB, and each sandbox may
+      # use 2 CPUs and 4 GB. Each worker has its own test database, and the first to
+      # need the sandbox image builds it while the other waits (sandbox.image).
       - name: Test
-        run: uv run pytest -m docker --durations=15
+        run: uv run pytest -m docker -n 2 --durations=15
 
       - name: Remove leftover sandboxes
         if: always()
