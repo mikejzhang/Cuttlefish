@@ -1,6 +1,6 @@
 # Cuttlefish: Plan for v1
 
-*November 2026. Current milestone: **2. Agent offline and portal**.*
+*December 2026. Current milestone: **3. First real fix, measured**.*
 
 This is the build plan for v1 as defined in [SPEC.md](SPEC.md), following [ARCHITECTURE.md](ARCHITECTURE.md). It is a **living document**, planned in rolling waves: the current milestone is described in detail; later milestones are outlines that get their detail when they become current.
 
@@ -42,9 +42,9 @@ v1
 
 | # | Milestone | Work packages, in parallel | Ends with | Status |
 | --- | --- | --- | --- | --- |
-| 1 | **Foundations** | Core foundations · Stand-in phase 1 | The lifecycle and queue are fully tested; the stand-in passes every contract command offline | Done |
-| 2 | Agent offline and portal | Harness · Sandbox · Portal · Stand-in phases 2 and 3 | A scripted fake model "fixes" a planted bug in a real sandbox; a report can be submitted and followed in the portal | **Current** |
-| 3 | First real fix, measured | Agent with the real model · Evaluation · Portal on real runs | A planted bug fixed for real; `cuttlefish-eval --tier smoke` writes a report | Outline |
+| 1 | Foundations | Core foundations · Stand-in phase 1 | The lifecycle and queue are fully tested; the stand-in passes every contract command offline | Done |
+| 2 | Agent offline and portal | Harness · Sandbox · Portal · Stand-in phases 2 and 3 | A scripted fake model "fixes" a planted bug in a real sandbox; a report can be submitted and followed in the portal | Done |
+| 3 | **First real fix, measured** | Agent · Evaluation · Portal | A planted bug fixed for real; `cuttlefish-eval --tier smoke` writes a report | **Current** |
 | 4 | Previews, approval and pull requests | Previews · Approval · GitHub | A ticket goes from report to a merged pull request | Outline |
 | 5 | Ready for the beta | Network · Safety · Operations | Deployed and safe for real users | Outline |
 | 6 | Real target app and full evaluation | Real target app · Planted bugs and referee tests, then the full eval and the beta | Spec 13.2 met | Outline |
@@ -64,166 +64,195 @@ Learned:
 - **Scenario tests find spec gaps.** Writing them raised three questions (resubmission and attempts, who checks the approval mode, who checks the approval timeout), settled in the spec before the code merged.
 - **Stacked pull requests can miss `main`.** #5 and #6 merged into their base branches, not `main`, and needed #7 to land. Merge stacked pull requests one at a time, retarget each to `main` before merging it, and check `main` afterwards.
 
-## Current milestone: 2. Agent offline and portal
+### 2. Agent offline and portal (done, December 2026)
+
+Built in [#9](https://github.com/mikejzhang/Cuttlefish/issues/9) (Harness), [#10](https://github.com/mikejzhang/Cuttlefish/issues/10) (Sandbox) and [#11](https://github.com/mikejzhang/Cuttlefish/issues/11) (Portal):
+- the model gateway with budget checks, spend records and spans, and a scripted fake model;
+- `record_step()`;
+- the `model ⇄ tools` loop, `specify_graph` and `implement_graph`, and the Postgres checkpointer;
+- `cuttlefish-worker` with the agent and triage loops, pause, cancel and resume after a crash;
+- `.cuttlefish.yml` loading, per-ticket working copies, the Docker sandbox with three layers of protected-path enforcement, and `verify()`;
+- the API with sign-in by the target app's token, intake with Presidio redaction, and ticket pages;
+- the React portal, and `button.js`.
+
+An end-to-end test has a fake model fix a planted bug in the real stand-in sandbox. The stand-in finished phases 2 and 3 ([stand-in #6](https://github.com/mikejzhang/cuttlefish-standin/issues/6), [#10](https://github.com/mikejzhang/cuttlefish-standin/issues/10)) and follows contract version 2.
+
+Learned:
+- **Building finds lifecycle gaps.** *Specifying* had no exit for the spend limit. It was agreed while planning and landed as its own small pull request with a spec change (#23, spec 0.11), before the worker needed it.
+- **Interfaces written as protocols let packages start together.** Sandbox merged before Harness needed it, so Harness used the real types directly and kept protocols only for what its tests swap out.
+- **List every file a package may need, including CI.** The end-to-end test needed Postgres in CI's Docker job, a file another package owned. It took an owner-approved exception (#25).
+- **The sandbox image is heavy.** Its first build takes about 11 minutes and makes a 5 GB image. After that a sandbox starts in about 2.5 s.
+- **Current models refuse a forced `tool_choice`,** so single-answer calls such as triage use structured output (`output_config.format`).
+
+## Current milestone: 3. First real fix, measured
 
 ### Goal
 
-A thin version of the agent's whole loop, with no real model: a scripted fake model drives the real gateway, harness, graphs and worker, working in a real Docker sandbox on the stand-in. Alongside, the portal: a requester clicks "Report a bug" in the stand-in, files a report, and follows the ticket in the portal. Real model calls, prompts and the evaluation come in milestone 3.
+The real model fixes a planted bug in the stand-in, end to end, and every later change to the agent can be measured. The Agent package writes the real prompts for triage, Specify and Implement and adds a command that runs one report through the pipeline. The Evaluation package builds `cuttlefish-eval` and the first planted bugs. The Portal package follows real runs live and gives the owner the controls a real run needs.
 
 ### Done when
 
-- [ ] A scripted fake model writes an acceptance test that fails on a planted bug in the stand-in, then fixes the bug, and verification passes, all in a real sandbox with no network (Harness, task 2.4).
-- [ ] A worker killed mid-stage resumes from its last checkpoint, repeating at most one step, with the working copy reset to that checkpoint's commit.
-- [ ] Every model call goes through the gateway: budget checked first, spend recorded as it returns, a trace span emitted.
-- [ ] Protected paths are enforced three times (tool, read-only mount, diff check), each with a test.
-- [ ] A report submitted through the stand-in's button creates a redacted ticket, and the portal shows it in the ticket list and on its page with its timeline, the requester's view simplified and the owner's in full.
-- [ ] The stand-in meets phase 2's "done when" ([stand-in #6](https://github.com/mikejzhang/cuttlefish-standin/issues/6)) and follows contract version 2.
+- [ ] At least one planted stand-in bug is fixed by the real model, from *Received* to *Preview ready*, with its spend recorded in `model_calls` and its trace viewable in Jaeger.
+- [ ] `cuttlefish-eval check` shows every planted bug is valid: the visible suite still passes on the buggy version, and its referee test fails on the buggy version and passes on the correct one.
+- [ ] `cuttlefish-eval --tier smoke` runs about 5 bugs once each with the cheaper model, and writes a JSON and a Markdown report in a fixed format.
+- [ ] The ticket page updates live over server-sent events.
+- [ ] The owner can pause and unpause, cancel, retry, send back and override triage, and a requester can edit and resubmit after *Needs more info*. Each goes through `transition()` and is tested.
 
 ### Work packages
 
 | Package | Repository | Owns |
 | --- | --- | --- |
-| **Harness** | Cuttlefish | `cuttlefish/src/cuttlefish/{gateway,tracing,harness,worker}/`; the `acceptance_tests` table |
-| **Sandbox** | Cuttlefish | `cuttlefish/src/cuttlefish/{target_app,sandbox}/`; `deploy/sandbox/`; `.github/workflows/ci.yml` |
-| **Portal** | Cuttlefish | `cuttlefish/src/cuttlefish/api/`; `portal/`; `.github/workflows/portal.yml`; the `users` and `screenshots` tables and `tickets.requester_id` |
-| **Stand-in phase 2** | cuttlefish-standin | Features 3–7. Started in milestone 1; only feature 6 is left ([stand-in #6](https://github.com/mikejzhang/cuttlefish-standin/issues/6)) |
-| **Stand-in phase 3: intake** | cuttlefish-standin | Contract version 2: the token endpoint and the button script tag |
+| **Agent** | Cuttlefish | `cuttlefish/src/cuttlefish/{gateway,tracing,harness,worker}/`; `triage_rules` (and `version`) in `cuttlefish/src/cuttlefish/request_types/definitions/bug.yml`, not its `fields`; `deploy/compose.dev.yml` |
+| **Evaluation** | Cuttlefish | `cuttlefish/src/cuttlefish/evaluation/` and the `cuttlefish-eval` command; `eval/` |
+| **Portal** | Cuttlefish | `cuttlefish/src/cuttlefish/api/`; `portal/`; `.github/workflows/portal.yml`; a migration adding the notify trigger |
 
-Each package's tests go under `cuttlefish/tests/<area>/`, with its own `conftest.py` for its fixtures. The root `tests/conftest.py` stays as it is.
+There is no stand-in package: planted bugs are patches kept in `eval/`, so the stand-in doesn't change. No package owns `lifecycle/`, `sandbox/`, `target_app/` or `.github/workflows/ci.yml`. Changing them needs the owner's agreement first.
+
+Each package's tests go under `cuttlefish/tests/<area>/` (`tests/evaluation/` for Evaluation), with their own `conftest.py`. Tests may import fixtures and fakes from other packages' test folders without changing them.
 
 **Shared files in this milestone**, in addition to `pyproject.toml`, `uv.lock` and CLAUDE.md Commands:
 
 | File | Rule |
 | --- | --- |
 | `cuttlefish/src/cuttlefish/config.py` | Add settings only; don't change existing ones |
-| `cuttlefish/src/cuttlefish/db/models.py` | Add your own classes; change existing ones only as listed in your issue |
-| `cuttlefish/src/cuttlefish/db/migrations/versions/` | Add your own migrations. `main` must never have two heads: if another package's migration merges first, rebase and point your migration's `down_revision` at the new head |
+| `cuttlefish/src/cuttlefish/db/migrations/versions/` | Add your own migrations. `main` must never have two heads: if another package's migration merges first, rebase and point yours at the new head |
+| `.gitignore` | Add lines only |
 
-**Side by side on one computer:** every worktree uses the one Postgres from `deploy/compose.dev.yml`, with its own database name in `CUTTLEFISH_DATABASE_URL` (for example `…/cuttlefish_harness`, whose tests then use `cuttlefish_harness_test`). Ports for the API and the portal's dev server come from settings. Containers are named and labelled per run, never with fixed names.
+**Side by side on one computer:** every worktree uses the one Postgres, with its own database name, as in milestone 2. The evaluation uses a second database named `<database name>_eval` and its own workspaces folder, so an eval run never mixes with development tickets. Jaeger, like Postgres, is one shared development service. Ports for the API and portal come from settings.
 
-**One planned dependency:** Harness task 2.4 (the end-to-end test) needs Sandbox's last pull request merged. Everything before it runs against a fake sandbox.
+**One planned dependency:** Agent task 3.3 (the first real fix) needs Evaluation's first pull request merged, for the planted bugs. Until then Agent works with the end-to-end test's planted health-check bug.
+
+**Real model spend.** This milestone makes the first paid model calls, in Agent 3.3 and Evaluation 3.6. Expect a few tens of dollars, mostly smoke runs on the cheaper model. A spending limit is set with the model provider before 3.3 starts (13.3). Automated tests still use only the fake model.
+
+**New dependency:** Typer, for `cuttlefish-eval` and `cuttlefish-run`, as ARCHITECTURE.md section 3 already names. It is small and widely used, so it has no ADR. Server-sent events use FastAPI's own support; if that isn't enough, the Portal session asks before adding a library.
 
 ### Interfaces
 
-**Sandbox provides, Harness uses.** Harness writes its code against these as a `typing.Protocol` with a fake for its tests, so it doesn't wait for Sandbox. All operations are async, except the config loader.
+**A. Owner notes (Portal provides, Agent uses).** The note from *send back*, *retry* or *override triage* is the `reason` of the owner's transition into *Queued*. When a stage run starts, if the ticket's latest transition into *Queued* was made by `Actor.OWNER`, the Agent gives its reason to the model as the owner's note, in the stage's first message. Rejection comments (milestone 4) will arrive the same way.
 
-```python
-# cuttlefish.target_app
-class TargetAppConfig(BaseModel): ...      # .cuttlefish.yml; accepts contract 1 and 2
-def load_target_app_config(repo: Path) -> TargetAppConfig
+**B. Report files (Agent and Evaluation).** A report file is a YAML mapping from the request type's field names to strings (for a bug: `title`, `steps_to_reproduce`, `expected_result`, `actual_result`, `page_url`), checked with the existing `validate_submission()`. `cuttlefish-run` reads one; each planted bug's `report.yml` is one.
 
-# cuttlefish.sandbox
-class WritePolicy(StrEnum):
-    SPECIFY     # writes only under acceptance_tests_dir
-    IMPLEMENT   # writes only to `editable` paths that aren't `protected`
-    READ_ONLY   # verify and re-verify
+**C. Running the pipeline (Agent provides, Evaluation uses).** These keep their signatures; they may only gain keyword arguments or optional fields with defaults:
+- `run_worker(settings, *, backend=None, stop=None)` in `cuttlefish.worker.__main__`. The evaluation creates a ticket with `create_ticket()` and runs the worker until the ticket waits on a person or reaches a final state.
+- `ModelGateway(client, model, sessions, *, max_output_tokens)` and `ModelGateway.call(ticket_id, stage, request)`, with `ModelRequest` from `cuttlefish.gateway`. The control calls it with stage `control`.
 
-@dataclass(frozen=True)
-class FrozenTest:
-    path: str          # relative to the repository root
-    content: str
-    sha256: str
+**D. Traces (Agent provides, Evaluation uses).** Each stage run, and each triage call, is the root span of its own trace, with `cuttlefish.ticket_id`, `cuttlefish.stage` and `cuttlefish.run` attributes. `setup_tracing(service_name)` keeps returning its `TracerProvider`, so the evaluation can add its own span processor to tag every span with `cuttlefish.eval.run_id`, `cuttlefish.eval.bug_id` and `cuttlefish.eval.repeat`.
 
-class WorkingCopy:      # a git working copy of the target app on disk, one per ticket
-    path: Path
-    base_commit: str
-async def create_working_copy(ticket_id: int, source: str, commit: str) -> WorkingCopy
-async def open_working_copy(ticket_id: int) -> WorkingCopy
+**E. Live updates (Portal provides).** A trigger on inserts into `timeline_events` and `model_calls` calls `pg_notify('cuttlefish_ticket', <ticket id>)`. Timeline events are only written through `record_step()` and `transition()`, as now, so the trigger sees every one.
 
-async def start_sandbox(copy: WorkingCopy, policy: WritePolicy) -> Sandbox  # async context manager
-class Sandbox:
-    async def list_files(self, path: str = ".") -> list[str]
-    async def read_file(self, path: str) -> str
-    async def search(self, pattern: str, path: str = ".") -> list[SearchMatch]   # file, line, text
-    async def write_file(self, path: str, content: str) -> None          # PathNotAllowed
-    async def edit_file(self, path: str, old: str, new: str) -> None     # PathNotAllowed, EditNotApplied
-    async def run_command(self, command: str, timeout_s: int) -> CommandResult  # exit_code, output, timed_out, duration_ms
-    async def run_tests(self, target: TestTarget) -> TestRun   # target: unit, e2e or one file; per-test results
-    async def commit(self, message: str) -> str | None   # None when nothing changed
-    async def reset_to(self, commit: str) -> None
+**F. Request type (Agent may change, Portal uses).** Agent may change `triage_rules` in `bug.yml`, bumping its `version`, but never its `fields`, which the intake form and resubmission use.
 
-async def run_acceptance_test(copy: WorkingCopy, test: FrozenTest, at_commit: str) -> TestRun
-async def verify(copy: WorkingCopy, test: FrozenTest) -> VerifyResult
-    # the four checks in spec 7.5 (each CheckResult: name, passed, output), plus
-    # protected_paths_changed against base_commit; VerifyResult.passed only if all hold
-```
+### Agent: tasks
 
-Sandbox also provides the pinned stand-in commit its tests use, in `cuttlefish/tests/sandbox/standin.toml`, which Harness's end-to-end test reads.
+**3.1 Stages on the real model.**
+- Real prompts for Specify and Implement, replacing the placeholders in `harness/prompts.py`. The report stays tagged data, never instructions (spec 9).
+- Stable content goes first and is marked for prompt caching: the instructions, then a repository overview from `.cuttlefish.yml` and the file tree.
+- Stop reasons a real model returns, such as `max_tokens` and `refusal`, are handled.
+- Decide whether to use extended thinking. If it is used, thinking tokens count in the budget check's worst case.
+- Tool output limits are tuned.
+- Each stage run is one trace (interface D).
+- The owner's note is passed in (interface A).
 
-**Harness provides, for later milestones and the portal:**
-- `record_step(session, ticket, kind, message, visibility, data)` in `cuttlefish.tracing`: writes a timeline event and opens a span together (ADR-0007).
-- `ModelGateway.call(...)` in `cuttlefish.gateway`: the only way to call a model. The model client comes from settings; `fake:<path>` loads a scripted fake model from a file, so a separate worker process can run one.
-- `cuttlefish-worker` (`python -m cuttlefish.worker`).
+*Done when* tests with the fake model cover the new handling, the cache markers and the owner's note.
 
-**The portal draws timeline events generically** from `kind`, `message`, `visibility` and `data`. It must not depend on which kinds the harness writes.
+⇒ **Pull request 1: stages on the real model.**
 
-**Portal provides:** an optional `requester_id` parameter on `create_ticket()` (its one change to `cuttlefish/lifecycle/`).
+**3.2 Triage for real, `cuttlefish-run` and Jaeger.**
+- The real triage prompt. For duplicates it sees summaries of open tickets and of tickets resolved in the last 30 days whose fix isn't merged (7.2). *Needs more info* names the missing details, and *Out of scope* tells feature requests that features are coming later.
+- `cuttlefish-run <report.yml> --source <path or URL> --commit <sha>` creates a ticket (interface B) and runs the worker in-process until the ticket waits on a person or reaches a final state. It prints the outcome, the spend and the trace IDs.
+- Jaeger (all-in-one, receiving OTLP) is added to `deploy/compose.dev.yml`, and CLAUDE.md says how to send traces to it.
 
-**Portal and stand-in phase 3:** [target app contract](target-app-contract.md) version 2, section 4: the button script tag, `POST /api/cuttlefish/token`, the HS256 token and its test vector. The portal serves `/button.js` and accepts `POST /auth/token`.
+*Done when* triage reaches all four outcomes with the fake model, and `cuttlefish-run` takes a ticket to *Preview ready* in a test with the fake model and the fake sandbox.
 
-### Harness: tasks
+⇒ **Pull request 2: triage, `cuttlefish-run` and Jaeger.**
 
-**2.1 Gateway and tracing.** OpenTelemetry set-up (exporting over OTLP only when configured; Jaeger itself is milestone 3). `record_step()`. The model gateway: budget check against the ticket's remaining spend at the call's worst-case cost, the call through the Anthropic SDK, a `model_calls` row written as soon as it returns, and a span with the generative AI attribute names. A price table per model. The scripted fake model, loadable from a file. *Done when* tests show a call refused when it could go over budget, spend recorded even when the caller fails afterwards, and the span's attributes.
+**3.3 First real fix** (after Evaluation's first pull request merges). Run the real model with `cuttlefish-run` on the planted stand-in bugs, and tune the prompts and limits. The pull request records each run's outcome, spend and time, and links or shows one run's trace in Jaeger. Tuning must not read the referee or hidden regression tests.
 
-⇒ **Pull request 1: gateway and tracing.**
+*Done when* at least one planted bug goes from *Received* to *Preview ready* with the real model.
 
-**2.2 Loop, tools and graphs.** The `model ⇄ tools` loop as a LangGraph subgraph over Anthropic's native message format, with tool output truncated. The tools in ARCHITECTURE.md section 5, mapped onto `Sandbox`, committing after every step that changes files. `specify_graph` (test written, then it must fail on the base commit, with Specify's own try limit) and `implement_graph` (the loop, then `verify`, back to the loop while attempts remain; `escalate_to_owner` accepted only with named evidence). The Postgres checkpointer; each checkpoint records the working copy's commit. An `acceptance_tests` table and migration: each version's content, hash and whether it failed on the original. *Done when* both graphs reach every outcome with the fake model and a fake sandbox.
+⇒ **Pull request 3: first real fix.** Closes the issue.
 
-⇒ **Pull request 2: loop, tools and graphs.**
+### Evaluation: tasks
 
-**2.3 Worker.** `cuttlefish-worker` with two loops. **Agent loop:** `claim_next()`, run the stage's graph with thread ID `ticket-<id>-<stage>-<run>` (the run number counted from the ticket's transitions into that stage), then turn the outcome into one `transition()`, saving the frozen test in the same transaction when Specify succeeds. **Triage loop:** each *Received* ticket gets one gateway call with its type's triage rules and returns one outcome and a one-sentence reason; real prompts come in milestone 3. Before every node, stop cleanly if the pipeline is paused or the ticket has left its stage (cancelled). On start-up, resume mid-stage tickets from their latest checkpoint, resetting the working copy to its commit. *Done when* a test kills the worker process mid-stage and a restarted one finishes the stage, repeating at most one step, and pause and cancel stop a run after its current step.
+**3.4 Format, pin and the stand-in's planted bugs.**
+- `eval/target-app.lock`: the stand-in's repository and commit (currently `main`, `c64f86a`).
+- One folder per bug, `eval/bugs/<id>/`:
+  - `bug.yml`: tiers and the true fix's size (files and lines);
+  - `plant.patch`: turns the pinned commit into the buggy version;
+  - `report.yml`: written as a requester would, symptoms only (interface B);
+  - `referee/`: the hidden referee tests.
+- 5–6 bugs across different features, each slipping past the visible suite.
+- A few hidden regression tests in `eval/regression/`.
+- About 12 labelled triage requests in `eval/triage/`, covering all four outcomes. The full set of 25 comes with the real target app (milestone 6).
+- `cuttlefish-eval check`, run in real sandboxes. For each bug it checks that the patch applies, the visible suite, lint and type checks pass on the buggy version, and the referee test fails on the buggy version and passes on the pinned one. It also checks that the hidden regression tests pass on the pinned commit.
 
-⇒ **Pull request 3: worker, triage, resume.**
+*Done when* `check` passes for every bug and fails, with a clear message, on a bug its own suite catches.
 
-**2.4 End to end** (after Sandbox's last pull request merges). The worker with the real `Sandbox`. A test that plants a bug in the pinned stand-in and lets a scripted fake model take the ticket from *Queued, to specify* to *Preview ready*: an acceptance test that fails on the original, a fix, and all four checks passing. *Done when* it passes locally and in CI's Docker job.
+⇒ **Pull request 1: format and planted bugs.** Merge early: Agent 3.3 needs it.
 
-⇒ **Pull request 4: end to end.** Closes the issue.
+**3.5 Runner, scoring and the control, against fakes.**
+- Each bug and run goes through the real pipeline (interface C) in the eval database and workspaces, from a fresh clone with the bug planted.
+- Scoring happens in a fresh read-only sandbox, never the one the agent used. It runs the referee and hidden regression tests on the agent's final commit, plus the visible suite, lint and type checks.
+- It also measures:
+  - specification rate: the frozen acceptance test run on the pinned, correct commit;
+  - change size against the true fix;
+  - time and cost from *Received* to *Preview ready*;
+  - false escalations.
+- Triage accuracy comes from the labelled set.
+- The control is one gateway call with the report and the editable source, asking for a fix. That fix is applied and scored the same way.
+- Every span is tagged (interface D).
+- The report is written as JSON and Markdown under `eval/reports/`, in the same format every time. Metrics that this milestone can't measure (escalation recall, injection resistance and detection) are shown as not measured.
 
-### Sandbox: tasks
+*Done when* tests with the fake model and the fake sandbox produce a full report, including the control.
 
-**2.5 Target app config and working copies.** `load_target_app_config()` with Pydantic, glob matching where `protected` wins over `editable`. Working copies: clone a source (a local path or URL; the API's mirror replaces it in milestone 4) at a commit into a per-ticket folder under a configured workspaces directory, commit and reset. *Done when* the stand-in's `.cuttlefish.yml` loads, the path rules are tested both ways, and a working copy can commit and reset.
+⇒ **Pull request 2: runner, scoring and report.**
 
-⇒ **Pull request 1: config and working copies.**
+**3.6 Tiers, budget and the first smoke run.**
+- `eval/config.yml` sets each tier's model, runs per bug, whether the control runs, and its spending cap. Smoke is about 5 bugs once each on `claude-sonnet-5-5`; full is every bug three times with the control, on the strongest model (spec 10, 13.3).
+- A run stops before a bug that could take it over its cap, and the report says so.
+- Reports are ignored by git unless deliberately added.
+- A real `cuttlefish-eval --tier smoke` run.
 
-**2.6 Image and container.** `deploy/sandbox/Dockerfile`: the target app's Node version and package manager, `install` run at build time with network, Playwright's browsers included; tagged by target app commit. `start_sandbox()`: the working copy mounted in, every protected path mounted read-only on top, no network, no secrets, a resource and time limit, and removal on exit. The file operations with the write policy, `run_command`, and `commit()` and `reset_to()`. *Done when* tests show no outbound network, a write to a protected path refused by the tool and by the mount, and the container removed afterwards.
+*Done when* the real smoke run writes its report, which the pull request includes.
 
-⇒ **Pull request 2: image, container and file operations.**
-
-**2.7 Tests and verify.** `run_tests()` with per-test results from Vitest and Playwright reporters. `run_acceptance_test()` at a given commit. `verify()`: copy the frozen test in and check its hash, then the four checks in 7.5, then the diff against the base commit, failing if any protected path changed. A Docker job in `ci.yml` that checks out the stand-in at the pinned commit and runs the tests marked as needing Docker. *Done when* each check's pass and fail is tested on the stand-in, including a protected path changed by `run_command`.
-
-⇒ **Pull request 3: tests and verify.** Closes the issue.
+⇒ **Pull request 3: tiers, budget and the first smoke run.** Closes the issue.
 
 ### Portal: tasks
 
-**2.8 API and login.** The FastAPI app with settings and a `cuttlefish-api` command. `POST /auth/token`: verify the token as in the contract (test vector included), create or update the `users` row (external ID, name, email, role), set a signed session cookie, and redirect to `next`. The owner is the user whose ID matches a setting. `GET /api/me`. *Done when* every refusal in contract section 4.3 is tested.
+**3.7 Live timeline.**
+- The notify trigger and its migration (interface E).
+- The API listens on one connection per process and serves `GET /api/tickets/{id}/events` over server-sent events. Events are filtered by the viewer's visibility, as on the ticket page, and a reconnect resumes from `Last-Event-ID`.
+- The ticket page uses it instead of polling, and its cost and state refresh when an event arrives.
 
-⇒ **Pull request 1: API and login.**
+*Done when* tests show a new event reaching an open stream, a requester's stream never carrying owner-only events, and a reconnect missing nothing.
 
-**2.9 Intake and tickets.** `GET /api/request-types/{name}` (the form's fields). `POST /api/tickets`: validate, redact the text fields (ADR-0012), create the ticket with its requester, store an optional screenshot (owner-only). `GET /api/tickets` (all tickets, filterable by state and type) and `GET /api/tickets/{id}` (state label, triage reason, running cost for the owner, timeline filtered by the viewer's visibility). *Done when* a missing field returns an error naming it, a report's email and name are stored redacted, and a requester never receives owner-only events or screenshots.
+⇒ **Pull request 1: live timeline.**
 
-⇒ **Pull request 2: intake and tickets.**
+**3.8 Owner controls and resubmission.** API endpoints and portal controls, each one `transition()`:
+- Pause and unpause the pipeline (`settings.paused`), with a banner while paused.
+- Cancel any non-final ticket before *Approved*, with a reason.
+- Retry a *Failed* ticket. It goes to *Queued, to implement* if it has a frozen acceptance test, otherwise *Queued, to specify*. It takes an optional note and an optional new spend limit, written in the same transaction.
+- Send a *Needs owner* ticket back to implementing, with a required note.
+- Override triage: *Duplicate*, *Out of scope* or *Needs more info* to *Queued, to specify*, with a reason.
+- A requester edits and resubmits a ticket in *Needs more info*. Text is redacted again, and the ticket moves to *Triaging* or is closed by the resubmission limit (7.2).
 
-**2.10 Portal and button.** `portal/`: pnpm, Vite, React, TypeScript, TanStack Query, React Router, ESLint, tsc, Vitest with Testing Library. The intake form built from the request type, with inline errors; the ticket list; the ticket page with its timeline, refreshed by polling (server-sent events come in milestone 3). `button.js`, built separately, as in contract section 4.1. The API serves the built portal and script. `portal.yml` runs lint, type check, tests and build. *Done when* the flow works by hand against the stand-in (steps in the pull request) and the components are tested.
+*Done when* each action and each refusal (wrong role, wrong state) is tested in the API, and the controls in the portal.
 
-⇒ **Pull request 3: portal and button.** Closes the issue.
+⇒ **Pull request 2: owner controls and resubmission.**
 
-### Stand-in phase 3: tasks
+**3.9 Real runs on the ticket page.**
+- The time spent in each stage and the running cost (7.8).
+- For the owner: the acceptance test (7.3, from `acceptance_tests`) and a *Needs owner* ticket's evidence (7.4a).
+- For the requester: a plain-language explanation of each waiting and final state.
+- Timeline events are still drawn generically from `kind`, `message`, `visibility` and `data`.
 
-In the stand-in repository, from its own issue:
-1. Copy contract version 2 into `docs/BRIEF.md` and set `contract: 2` in `.cuttlefish.yml`.
-2. `POST /api/cuttlefish/token` as in contract section 4.2, with unit tests that a signed token verifies and carries the right claims, and that the endpoint returns 401 and 404 as specified.
-3. The script tag on every page while signed in, only when `CUTTLEFISH_URL` is set. Every `.cuttlefish.yml` command still works offline. ⇒ **Pull request**, closes the issue.
+*Done when* the components are tested and the page is checked by hand on a real run from `cuttlefish-run` (steps in the pull request).
+
+⇒ **Pull request 3: real runs on the ticket page.** Closes the issue.
 
 ## Later milestones (outlines)
 
 Each outline names its work packages. Their owned code and the interfaces between them are settled when the milestone becomes current.
-
-### 3. First real fix, measured
-- **Agent:** a command-line entry point that runs triage, specify, implement and verify with the real model; prompts for each stage, including triage (its loop is built in milestone 2); tuning tool output limits; Jaeger in the development Compose file.
-- **Evaluation:** the harness with the pin file, planted-bug format, referee and hidden regression tests, the control, scoring and the report; built against fake runs first.
-- **Portal on real runs:** the live timeline over server-sent events, and the owner controls (pause, retry, cancel, send back).
-
-*Ends with* at least one planted bug fixed for real, with its spend recorded and its trace viewable in Jaeger, and `cuttlefish-eval --tier smoke` producing a report for about 5 bugs.
 
 ### 4. Previews, approval and pull requests
 - **Previews:** preview containers, Traefik routing and forward auth, expiry and the limit of 3.
@@ -235,7 +264,7 @@ Each outline names its work packages. Their owned code and the interfaces betwee
 ### 5. Ready for the beta
 - **Network:** the egress proxy and network rules.
 - **Safety:** planted injection reports, redaction checks.
-- **Operations:** remaining owner controls and timers, tracing everywhere, deployment to a server with backups. The approval timeout fires only in the default approval mode (7.7); the lifecycle allows *Preview ready → Expired, no response* in any mode, so the timer job makes that check.
+- **Operations:** remaining owner controls and timers, the overall monthly spend limit for live tickets (13.3; the provider's own limit is the backstop until then), tracing everywhere, deployment to a server with backups. The approval timeout fires only in the default approval mode (7.7); the lifecycle allows *Preview ready → Expired, no response* in any mode, so the timer job makes that check.
 
 *Ends with* Cuttlefish deployed and safe for real users.
 

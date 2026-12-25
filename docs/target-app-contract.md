@@ -121,7 +121,7 @@ A JSON Web Token (RFC 7519), signed with **HS256** using `CUTTLEFISH_IDENTITY_KE
 | `iat` | Issued at, in seconds |
 | `exp` | Expiry: at most 300 seconds after `iat` |
 
-Cuttlefish refuses a token with another algorithm, a wrong signature or audience, a missing claim, a lifetime over 300 seconds, or an expiry in the past (allowing 30 seconds of clock difference).
+Cuttlefish refuses a token with another algorithm, a wrong signature or audience, a missing claim, a lifetime over 300 seconds, an `iat` in the future, or an expiry in the past (allowing 30 seconds of clock difference for both).
 
 **Test vector.** Both sides test against it. With the key `cuttlefish-contract-test-vector-key-0001` (UTF-8 bytes) and these claims, in this order, serialised without spaces:
 
