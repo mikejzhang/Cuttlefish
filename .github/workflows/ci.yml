@@ -90,9 +90,26 @@ jobs:
       - name: Type check
         run: uv run pyright
 
-      # The Docker tests run in the sandbox job below.
+      # Every test should end the same way however it is run. So the tests run twice in
+      # one random order (pytest-randomly, seed printed): on one worker, then on 4 at
+      # once (pytest-xdist). Any test that fails, or ends differently in the two runs,
+      # fails the job (tests/results.py). Nothing is retried. HOME is an empty folder,
+      # so no test can depend on the computer it runs on. Quarantined tests run nightly
+      # only (tests/quarantine.py); the Docker tests run in the sandbox job below.
       - name: Test
-        run: uv run pytest -m "not docker"
+        run: |
+          seed="$((RANDOM * 32768 + RANDOM))"
+          tests="not docker and not quarantine"
+          echo "Seed $seed. Reproduce: uv run pytest -m \"$tests\" --randomly-seed=$seed [-n 4]"
+          export HOME="$RUNNER_TEMP/home" && mkdir "$HOME"
+          status=0
+          .venv/bin/pytest -m "$tests" --randomly-seed="$seed" \
+            --junitxml="$RUNNER_TEMP/one.xml" || status=1
+          .venv/bin/pytest -m "$tests" --randomly-seed="$seed" -n 4 \
+            --junitxml="$RUNNER_TEMP/four.xml" || status=1
+          .venv/bin/python -m tests.results compare \
+            "one worker=$RUNNER_TEMP/one.xml" "4 workers=$RUNNER_TEMP/four.xml" || status=1
+          exit "$status"
 
   sandbox:
     name: Sandbox (Docker, on the stand-in)
@@ -175,9 +192,32 @@ jobs:
 
       # Two workers (pytest-xdist): the runner has 4 CPUs and 16 GB, and each sandbox may
       # use 2 CPUs and 4 GB. Each worker has its own test database, and the first to
-      # need the sandbox image builds it while the other waits (sandbox.image).
+      # need the sandbox image builds it while the other waits (sandbox.image). Random
+      # order and an empty HOME, as in the Python job. Running these tests on one worker
+      # as well would double the slowest job, so that comparison runs nightly
+      # (nightly.yml).
       - name: Test
-        run: uv run pytest -m docker -n 2 --durations=15
+        id: test
+        run: |
+          seed="$((RANDOM * 32768 + RANDOM))"
+          tests="docker and not quarantine"
+          echo "Seed $seed. Reproduce: uv run pytest -m \"$tests\" --randomly-seed=$seed -n 2"
+          export HOME="$RUNNER_TEMP/home" && mkdir "$HOME"
+          .venv/bin/pytest -m "$tests" --randomly-seed="$seed" -n 2 --durations=15 \
+            --junitxml="$RUNNER_TEMP/docker.xml"
+
+      # After a failure, rerun only the failed tests, one at a time, to tell a real bug
+      # (fails alone too) from a collision with another test (passes alone). This
+      # explains the failure; it never passes the job.
+      - name: Explain the failures
+        if: failure() && steps.test.outcome == 'failure'
+        run: |
+          docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f
+          export HOME="$RUNNER_TEMP/home"
+          .venv/bin/pytest -m docker --last-failed --last-failed-no-failures none \
+            --junitxml="$RUNNER_TEMP/docker-alone.xml" || true
+          .venv/bin/python -m tests.results rerun \
+            "$RUNNER_TEMP/docker.xml" "$RUNNER_TEMP/docker-alone.xml"
 
       - name: Remove leftover sandboxes
         if: always()

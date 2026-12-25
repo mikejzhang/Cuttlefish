@@ -10,6 +10,9 @@ settings row. Tests commit for real, because
 by truncation rather than rollback.
 
 Tests that don't use these fixtures don't need Postgres.
+
+Settings come from the environment only: `cuttlefish/.env` is ignored, apart from its
+database URL (tests/environment.py).
 """
 
 import os
@@ -26,6 +29,12 @@ from cuttlefish.config import get_settings
 from cuttlefish.db import create_engine, create_session_factory
 from cuttlefish.db.models import Base
 from tests.database import alembic_config, temporary_database
+from tests.environment import isolate_settings
+
+isolate_settings()  # before any test module builds settings
+
+# The quarantine marker (tests/quarantine.py), and pytester to test it.
+pytest_plugins = ["tests.quarantine", "pytester"]
 
 
 def _test_database_name(suffix: str) -> str:

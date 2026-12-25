@@ -48,7 +48,10 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Type check | `uv run pyright` |
 | Start local Postgres (from the repo root) | `docker compose -f deploy/compose.dev.yml up -d --wait` |
 | Stop it (data is kept in a volume) | `docker compose -f deploy/compose.dev.yml down` |
-| Test (needs Postgres running) | `uv run pytest` |
+| Test (needs Postgres running; a new random order each run, seed printed at the top) | `uv run pytest` |
+| Test on several workers at once, as CI does | `uv run pytest -m "not docker" -n 4` |
+| Rerun in the order of a CI run (its log prints the seed) | `uv run pytest -m "not docker" --randomly-seed=<seed>`, adding `-n 4` for the parallel run |
+| Compare two runs' results test by test (from `--junitxml` reports) | `uv run python -m tests.results compare "one=a.xml" "four=b.xml"` |
 | Migrate the dev database to the latest schema | `uv run alembic upgrade head` |
 | Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
 | Run the API (needs `CUTTLEFISH_IDENTITY_KEY` and `CUTTLEFISH_SESSION_SECRET`; `CUTTLEFISH_COOKIE_SECURE=false` for local http) | `uv run cuttlefish-api`, on `CUTTLEFISH_API_HOST`:`CUTTLEFISH_API_PORT` (default `127.0.0.1:8000`) |
@@ -64,9 +67,9 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Use a stand-in clone elsewhere than `../cuttlefish-standin` | `CUTTLEFISH_TEST_STANDIN=/path/to/clone uv run pytest -m docker` |
 | List and remove leftover sandbox containers | `docker ps -a --filter label=cuttlefish.sandbox`, then `docker rm -f <names>` |
 
-CI (`.github/workflows/ci.yml`) runs on every pull request, with Postgres as a service container. Its first job runs lint, format check, type check and the tests that don't need Docker; its Docker job builds the sandbox image and runs the tests marked `docker` against the stand-in at the pinned commit.
+CI (`.github/workflows/ci.yml`) runs on every pull request, with Postgres as a service container. Its first job runs lint, format check, type check and the tests that don't need Docker, twice in the same random order: on one worker, then on 4 at once. Every test must pass and end the same way in both runs (`tests/results.py`). Its Docker job restores or builds the sandbox image and runs the tests marked `docker` on 2 workers against the stand-in at the pinned commit; after a failure it reruns the failed tests alone, to tell a real bug from a collision. Tests run with an empty `HOME`. `.github/workflows/nightly.yml` runs every test on main both ways each night, the Docker tests included, and opens or updates an issue when any test fails or differs.
 
-Settings come from environment variables prefixed `CUTTLEFISH_` (or a `cuttlefish/.env` file); see `cuttlefish/src/cuttlefish/config.py`. The default `CUTTLEFISH_DATABASE_URL` matches the Compose file. Tests create and drop their own `<name>_test` database on that server. To run worktrees side by side, share the one Postgres and give each worktree its own database name: in its `cuttlefish/.env`, set for example `CUTTLEFISH_DATABASE_URL=postgresql+psycopg://cuttlefish:cuttlefish@localhost:5432/cuttlefish_harness`. Its tests then use `cuttlefish_harness_test`; create the development database once before migrating it (example at the top of the Compose file).
+Settings come from environment variables prefixed `CUTTLEFISH_` (or a `cuttlefish/.env` file); see `cuttlefish/src/cuttlefish/config.py`. The default `CUTTLEFISH_DATABASE_URL` matches the Compose file. Tests create and drop their own `<name>_test` database on that server. To run worktrees side by side, share the one Postgres and give each worktree its own database name: in its `cuttlefish/.env`, set for example `CUTTLEFISH_DATABASE_URL=postgresql+psycopg://cuttlefish:cuttlefish@localhost:5432/cuttlefish_harness`. Its tests then use `cuttlefish_harness_test`; create the development database once before migrating it (example at the top of the Compose file). Tests ignore the rest of `.env` and read settings from the environment only (`tests/environment.py`), so a local setting can't change a test's result.
 
 TypeScript tooling, in `portal/`: pnpm, Vite, ESLint, tsc (TypeScript 6, until typescript-eslint supports 7) and Vitest with Testing Library. `.github/workflows/portal.yml` runs lint, type check, tests and build on pull requests that touch `portal/`.
 
@@ -91,6 +94,8 @@ TypeScript tooling, in `portal/`: pnpm, Vite, ESLint, tsc (TypeScript 6, until t
 
 **Code**
 - Every change comes with tests. Tests use the scripted fake model; tests never call the real model API.
+- Tests must pass in any order and alongside any other test: CI runs them shuffled, on one worker and on several. Give each test its own data and unique names (`tmp_path`, the per-worker databases, unique container labels); never a fixed path, port or name that another test could use at the same time. A test that does real work asserts that the work happened, so it can't pass by quietly doing nothing.
+- Never retry a failing test or add a retry plugin. A test that is unreliable gets fixed, or is quarantined with `@pytest.mark.quarantine(issue=N)`, which keeps it out of pull requests but runs it nightly (`tests/quarantine.py`).
 - Every schema change is an Alembic migration. Review autogenerated migrations before committing. Production migrations only move forward.
 - Match the style of surrounding code.
 
