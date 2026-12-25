@@ -99,8 +99,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The first step builds the sandbox image (about 10 minutes); the tests run real
-    # Next.js builds and Playwright.
+    # The tests build the sandbox image when the cache below doesn't have it (several
+    # minutes), and run real Next.js builds and Playwright.
     timeout-minutes: 60
     services:
       # For the end-to-end test (tests/e2e/), which runs the worker on real tickets.
@@ -154,12 +154,54 @@ jobs:
       - name: Install
         run: uv sync --locked
 
+      # The sandbox image (about 5 GB) is kept in the Actions cache between runs. Its tag
+      # is a hash of everything it is built from (cuttlefish.sandbox.image), and the tests
+      # rebuild it when no image has the right tag. So the key only decides how often
+      # the cache is useful: a restored image that no longer matches is rebuilt, never
+      # used. The key covers what the image's hash depends on: the Dockerfile, the code
+      # that builds it, and the stand-in commit (its lockfile and .cuttlefish.yml).
+      - name: Restore the sandbox image
+        id: image-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/sandbox-image.tar.zst
+          key: sandbox-image-${{ hashFiles('deploy/sandbox/Dockerfile', 'cuttlefish/src/cuttlefish/sandbox/image.py', 'cuttlefish/tests/sandbox/standin.toml') }}
+
+      - name: Load the sandbox image
+        if: steps.image-cache.outputs.cache-hit == 'true'
+        run: |
+          zstd -dc "$RUNNER_TEMP/sandbox-image.tar.zst" | docker load
+          rm "$RUNNER_TEMP/sandbox-image.tar.zst"
+
       - name: Test
         run: uv run pytest -m docker --durations=15
 
       - name: Remove leftover sandboxes
         if: always()
         run: docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f
+
+      # Saved even when a test failed: the image itself was built correctly.
+      - name: Export the sandbox image
+        id: export
+        if: ${{ !cancelled() && steps.image-cache.outputs.cache-hit != 'true' }}
+        run: |
+          images="$(docker image ls cuttlefish-sandbox --format '{{.Repository}}:{{.Tag}}')"
+          if [ -z "$images" ]; then
+            echo "No sandbox image was built; nothing to save."
+            exit 0
+          fi
+          echo "Saving: $images"
+          # shellcheck disable=SC2086  # one argument per image
+          docker save $images | zstd -T0 -3 -o "$RUNNER_TEMP/sandbox-image.tar.zst"
+          ls -lh "$RUNNER_TEMP/sandbox-image.tar.zst"
+          echo "saved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save the sandbox image
+        if: ${{ !cancelled() && steps.export.outputs.saved == 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/sandbox-image.tar.zst
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
 
   # The one check branch protection requires. It passes when every job above passed or
   # was skipped, so adding or renaming a job never needs a change to the ruleset.
