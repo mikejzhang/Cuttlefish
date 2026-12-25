@@ -236,7 +236,7 @@ The worker runs three independent loops: the **agent loop** (one ticket at a tim
 
 ## 11. Evaluation harness (section 10)
 
-- One command: `cuttlefish-eval --tier smoke` or `--tier full`.
+- One command: `cuttlefish-eval --tier smoke` or `--tier full`. Its code is the `cuttlefish.evaluation` package, so it shares Cuttlefish's tooling and tests; `eval/` holds only the material.
 - **It runs the real pipeline**, not a copy of it, against a separate Cuttlefish database. For each planted bug and run it: checks out the target app with the bug planted, submits the requester-style report, lets the pipeline run to *Preview ready* (or a final state), then scores the result.
 - **Hidden material lives in the Cuttlefish repo** under `eval/`, never in the target app's repository: the planted-bug patches, reports, referee tests, hidden regression tests, true fix sizes, the labelled triage set and the injection reports. The agent can't see it because it is never placed in a sandbox the agent works in, only in the fresh sandbox used for scoring.
 - **The target app version is pinned** in `eval/target-app.lock` (repository URL and exact commit). The harness clones that commit for every run, so results are reproducible and the planted bugs always apply ([ADR-0011](adr/0011-separate-target-app-repository.md)).
@@ -261,7 +261,7 @@ The worker runs three independent loops: the **agent loop** (one ticket at a tim
   ```
   cuttlefish/     Python: API, worker, lifecycle, harness, sandbox, previews
   portal/         TypeScript: portal and intake button
-  eval/           Evaluation harness and hidden evaluation material
+  eval/           Hidden evaluation material (the harness's code is in cuttlefish/evaluation/)
   deploy/         Docker Compose, Traefik and proxy configuration
   docs/           SPEC.md, ARCHITECTURE.md, adr/
   ```
