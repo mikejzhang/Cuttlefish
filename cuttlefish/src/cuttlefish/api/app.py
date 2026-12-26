@@ -21,12 +21,13 @@ from starlette.middleware.sessions import SessionMiddleware
 from cuttlefish.api.identity import MIN_KEY_BYTES
 from cuttlefish.api.live import TicketListener, conninfo
 from cuttlefish.api.redaction import Redactor
-from cuttlefish.api.routes import auth, events, me, request_types, tickets
+from cuttlefish.api.routes import auth, controls, events, me, request_types, tickets
 from cuttlefish.api.routes.tickets import SubmissionErrors, SubmissionRejected
 from cuttlefish.api.services import Services
 from cuttlefish.api.static import portal_router
 from cuttlefish.config import Settings, get_settings
 from cuttlefish.db import create_engine, create_session_factory
+from cuttlefish.lifecycle.rules import TransitionNotAllowed
 from cuttlefish.request_types import load_request_types
 
 logger = logging.getLogger(__name__)
@@ -88,11 +89,13 @@ def create_app(
         https_only=settings.cookie_secure,
     )
     app.add_exception_handler(SubmissionRejected, _submission_rejected)  # pyright: ignore[reportArgumentType]
+    app.add_exception_handler(TransitionNotAllowed, _transition_not_allowed)  # pyright: ignore[reportArgumentType]
     app.include_router(auth.router)
     app.include_router(me.router)
     app.include_router(request_types.router)
     app.include_router(tickets.router)
     app.include_router(events.router)
+    app.include_router(controls.router)
     app.include_router(portal_router(settings.portal_dist))  # last: it catches every other path
     return app
 
@@ -101,6 +104,12 @@ async def _submission_rejected(_: Request, error: SubmissionRejected) -> JSONRes
     """422 with one error per field, each naming the field, for the form to show inline."""
     body = SubmissionErrors.model_validate({"errors": [vars(e) for e in error.errors]})
     return JSONResponse(body.model_dump(), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+async def _transition_not_allowed(_: Request, error: TransitionNotAllowed) -> JSONResponse:
+    """409: the lifecycle refused the move, for example a ticket that is already final.
+    The message says why."""
+    return JSONResponse({"detail": str(error)}, status_code=status.HTTP_409_CONFLICT)
 
 
 def _identity_key(settings: Settings) -> bytes:

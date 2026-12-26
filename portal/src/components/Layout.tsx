@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet } from "react-router";
 import { ApiError } from "../api";
 import { useMe } from "../me";
 import { SignedOut } from "../pages/SignedOut";
+import { PauseBanner, PauseToggle } from "./Pipeline";
 
 /** The page frame. Every page needs a signed-in user, so it is checked here once. */
 export function Layout() {
@@ -25,10 +26,12 @@ export function Layout() {
           <NavLink to="/new">Report a bug</NavLink>
         </nav>
         <span className="who">
+          {me.data.role === "owner" && <PauseToggle />}
           {me.data.name}
           {me.data.role === "owner" && <span className="tag">Owner</span>}
         </span>
       </header>
+      <PauseBanner />
       <main className="page">
         <Outlet />
       </main>

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from starlette.datastructures import UploadFile
 
+from cuttlefish.api.actions import Action, allowed_actions
 from cuttlefish.api.deps import CurrentUser, DbSession, Owner, ServicesDep
 from cuttlefish.db.models import (
     ModelCall,
@@ -115,6 +116,7 @@ class TicketDetail(BaseModel):
     mine: bool
     fields: list[FieldValue]
     timeline: list[TimelineEntry]
+    actions: list[Action]  # what this viewer may do now (7.2, 7.9)
     # Owner only; None for requesters.
     requester: Requester | None
     cost: Cost | None
@@ -312,6 +314,7 @@ async def get_ticket(
         mine=ticket.requester_id == user.id,
         fields=_field_values(services.request_types.get(ticket.request_type), ticket.intake),
         timeline=timeline,
+        actions=await allowed_actions(db, ticket, user),
         requester=requester,
         cost=cost,
         screenshot_ids=screenshot_ids,

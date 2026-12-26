@@ -38,6 +38,7 @@ const BASE: TicketDetail = {
       data: null,
     },
   ],
+  actions: [],
   requester: null,
   cost: null,
   screenshot_ids: null,
