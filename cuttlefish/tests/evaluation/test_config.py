@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import click
 import pytest
 from typer.testing import CliRunner
 
@@ -101,7 +102,8 @@ def test_the_command_without_a_tier_shows_its_help() -> None:
     result = CliRunner().invoke(app, [])
 
     assert result.exit_code in (0, 2)
-    assert "--tier" in result.output
+    # Rich colours the help where it detects CI (GITHUB_ACTIONS), splitting "--tier".
+    assert "--tier" in click.unstyle(result.output)
 
 
 def test_resetting_the_workspaces_empties_the_folder_but_keeps_it(tmp_path: Path) -> None:
