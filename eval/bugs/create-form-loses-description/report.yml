@@ -1,0 +1,8 @@
+title: Description is wiped when the new event form shows an error
+steps_to_reproduce: |
+  1. Sign in and click to create a new event.
+  2. Fill in every field, including a long description, but put 0 as the capacity.
+  3. Click "Create event".
+expected_result: The form shows the capacity error and keeps everything I typed, so I only fix the capacity.
+actual_result: The error is shown and the other fields are kept, but the description box is empty again and I have to retype it.
+page_url: /events/new

@@ -1,0 +1,13 @@
+diff --git a/src/app/events/event-form.tsx b/src/app/events/event-form.tsx
+index f02994e..be17a79 100644
+--- a/src/app/events/event-form.tsx
++++ b/src/app/events/event-form.tsx
+@@ -47,7 +47,7 @@ export function EventForm({ action, initialValues, submitLabel }: Props) {
+         <textarea
+           name="description"
+           rows={4}
+-          defaultValue={state.values.description}
++          defaultValue={initialValues.description}
+           {...errorProps("description")}
+         />
+         {errorFor("description")}

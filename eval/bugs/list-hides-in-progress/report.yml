@@ -1,0 +1,7 @@
+title: Event that's happening now disappeared from the list
+steps_to_reproduce: |
+  1. Sign in and open the home page while an event is under way (it has started but not finished yet).
+  2. Look for that event in the "Upcoming events" list.
+expected_result: The event is still listed until it finishes, so people can find it and its location.
+actual_result: As soon as the event starts it vanishes from the list, even though it is still going on.
+page_url: /

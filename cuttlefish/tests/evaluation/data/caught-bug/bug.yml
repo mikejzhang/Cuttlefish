@@ -1,0 +1,8 @@
+# Not a valid planted bug: the visible suite catches it (events.test.ts and
+# events.spec.ts check the order). Used only to test that `check` rejects it clearly.
+title: Upcoming events are listed in the order they were created
+feature: Upcoming events list (home page)
+tiers: []
+true_fix:
+  files: 1
+  lines: 1

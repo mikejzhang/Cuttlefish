@@ -1,0 +1,9 @@
+expected: actionable
+report:
+  title: Can't raise the capacity of my event
+  steps_to_reproduce: |
+    1. Open the Annual General Meeting, which I organise, and click Edit.
+    2. Change the capacity from 50 to 80 and click "Save changes".
+  expected_result: The capacity is saved as 80.
+  actual_result: 'An error appears: "Capacity must be a whole number of at least 1", and nothing is saved.'
+  page_url: /events/7/edit

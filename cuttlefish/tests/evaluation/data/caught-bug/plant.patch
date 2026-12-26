@@ -1,0 +1,11 @@
+diff --git a/src/lib/events.ts b/src/lib/events.ts
+index ca244c3..a68b3a8 100644
+--- a/src/lib/events.ts
++++ b/src/lib/events.ts
+@@ -12,5 +12,5 @@ export function getUpcomingEvents(now: Date) {
+     .from(events)
+     .where(gt(events.endsAt, now))
+-    .orderBy(asc(events.startsAt), asc(events.id))
++    .orderBy(asc(events.id))
+     .all();
+ }

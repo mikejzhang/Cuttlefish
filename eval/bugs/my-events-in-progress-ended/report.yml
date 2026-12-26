@@ -1,0 +1,7 @@
+title: My events says "Ended" for an event that is still on
+steps_to_reproduce: |
+  1. Sign in and create an event, or RSVP to one, that starts soon.
+  2. Once it has started (but before its end time), open My events.
+expected_result: The event shows as normal until its end time; only events that have finished say "Ended".
+actual_result: The event is labelled "Ended" the moment it starts, in both "Events I created" and "Events I'm going to".
+page_url: /my-events

@@ -1,0 +1,17 @@
+expected: duplicate
+original:
+  title: RSVP count stuck until refresh
+  steps_to_reproduce: |
+    1. Open an event with free places.
+    2. Click RSVP.
+  expected_result: The number going goes up straight away.
+  actual_result: The number only changes after reloading the page.
+  page_url: /events/12
+report:
+  title: Going count is wrong right after RSVPing
+  steps_to_reproduce: |
+    1. Go to the Charity Fun Run page.
+    2. Press the RSVP button.
+  expected_result: The page shows 1 of 100 going.
+  actual_result: It still shows 0 of 100 going. After a refresh it shows 1 of 100.
+  page_url: /events/12

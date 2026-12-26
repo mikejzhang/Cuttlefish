@@ -1,0 +1,5 @@
+title: Upcoming events aren't in date order
+steps_to_reproduce: 1. Sign in and look at the home page.
+expected_result: Events are listed soonest first.
+actual_result: The order doesn't follow the dates; some later events come before earlier ones.
+page_url: /

@@ -1,0 +1,7 @@
+expected: needs_more_info
+report:
+  title: Error sometimes
+  steps_to_reproduce: Sometimes when I click things I get an error.
+  expected_result: No error.
+  actual_result: An error, I didn't note what it said.
+  page_url: /

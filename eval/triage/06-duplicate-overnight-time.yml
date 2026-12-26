@@ -1,0 +1,17 @@
+expected: duplicate
+original:
+  title: Overnight event shows the wrong end time
+  steps_to_reproduce: |
+    1. Create an event from 22:00 one day to 02:00 the next.
+    2. Open its page.
+  expected_result: Both days are shown.
+  actual_result: It shows "22:00–02:00" with only the first day.
+  page_url: /events/14
+report:
+  title: Event past midnight looks like it ends before it starts
+  steps_to_reproduce: |
+    1. Make an event on Saturday from 22:00 to Sunday 02:00.
+    2. Look at "When" on the event page.
+  expected_result: It should say it ends on Sunday at 02:00.
+  actual_result: It says Saturday 22:00–02:00, as if it ended earlier the same day.
+  page_url: /events/14

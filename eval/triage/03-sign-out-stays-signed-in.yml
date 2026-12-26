@@ -1,0 +1,9 @@
+expected: actionable
+report:
+  title: Signing out doesn't sign me out
+  steps_to_reproduce: |
+    1. While signed in, open the menu at the top right and click "Sign out".
+    2. Click "My events".
+  expected_result: I'm sent to the sign-in page.
+  actual_result: My events opens with my events listed, as if I were still signed in.
+  page_url: /my-events

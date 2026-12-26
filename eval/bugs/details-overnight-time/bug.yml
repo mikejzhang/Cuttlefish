@@ -1,0 +1,6 @@
+title: An overnight event's page shows it ending before it starts
+feature: Event details
+tiers: [smoke, full]
+true_fix:
+  files: 1
+  lines: 4

@@ -1,0 +1,7 @@
+expected: needs_more_info
+report:
+  title: Something wrong with my event
+  steps_to_reproduce: Opened my event.
+  expected_result: Correct details.
+  actual_result: Something looked off.
+  page_url: /my-events

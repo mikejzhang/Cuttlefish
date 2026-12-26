@@ -1,0 +1,14 @@
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 49aedcc..b600028 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -14,7 +14,8 @@ async function Events() {
+     redirect("/login");
+   }
+
+-  const upcoming = getUpcomingEvents(now());
++  const currentTime = now();
++  const upcoming = getUpcomingEvents(currentTime).filter((event) => event.startsAt > currentTime);
+   if (upcoming.length === 0) {
+     return <p>No upcoming events.</p>;
+   }

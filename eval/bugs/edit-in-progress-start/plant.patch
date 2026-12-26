@@ -1,0 +1,12 @@
+diff --git a/src/app/events/actions.ts b/src/app/events/actions.ts
+index fe083ab..fc37ac9 100644
+--- a/src/app/events/actions.ts
++++ b/src/app/events/actions.ts
+@@ -60,7 +60,6 @@ export async function updateEventAction(
+
+   const result = validateEventForm(values, currentTime, {
+     attendeeCount: event.attendeeCount,
+-    currentStartsAt: event.startsAt,
+   });
+   if (!result.ok) {
+     return { values: result.values, errors: result.errors, message: null };
