@@ -68,6 +68,7 @@ from cuttlefish.target_app import parse_target_app_config
 from cuttlefish.target_app.config import CONFIG_FILE
 from cuttlefish.worker.__main__ import run_worker
 
+WORKER_LOGGER = "cuttlefish.worker"
 logger = logging.getLogger("cuttlefish.evaluation")
 
 # States in which the pipeline is still working on a ticket.
@@ -213,16 +214,49 @@ async def _run_bug(
     worker_settings = evaluation.settings.model_copy(
         update={"target_app_source": str(planted.path), "target_app_commit": planted.buggy}
     )
-    timed_out = await _run_worker_until(
-        worker_settings,
-        evaluation.backend,
-        lambda: _finished(sessions, ticket_id),
-        evaluation.plan.run_timeout_s,
-    )
+    with _WorkerErrors() as errors:
+        timed_out = await _run_worker_until(
+            worker_settings,
+            evaluation.backend,
+            lambda: _finished(sessions, ticket_id),
+            evaluation.plan.run_timeout_s,
+        )
     try:
-        return await _agent_row(evaluation, sessions, bug, repeat, ticket_id, timed_out)
+        row = await _agent_row(evaluation, sessions, bug, repeat, ticket_id, timed_out)
+        if timed_out and errors.count:
+            # The worker kept failing and the ticket never finished, so the run is
+            # left out of the metrics and reported on its own (see AgentRow).
+            row = row.model_copy(update={"worker_error": errors.summary()})
+        return row
     finally:
         await _cancel(sessions, [ticket_id])
+
+
+class _WorkerErrors(logging.Handler):
+    """Counts the errors the worker logs while one bug runs. The worker catches every
+    error in its loops and tries again (a sandbox Docker can't create, for example), so
+    its log is the only place they show."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.ERROR)
+        self.count = 0
+        self.last = ""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.count += 1
+        error = record.exc_info[1] if record.exc_info else None
+        text = str(error) if error is not None else record.getMessage()
+        self.last = text.splitlines()[0][:300] if text else type(error).__name__
+
+    def summary(self) -> str:
+        return f"the worker failed {self.count} time(s); last: {self.last}"
+
+    def __enter__(self) -> _WorkerErrors:
+        logging.getLogger(WORKER_LOGGER).addHandler(self)
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        logging.getLogger(WORKER_LOGGER).removeHandler(self)
 
 
 async def _finished(sessions: async_sessionmaker[AsyncSession], ticket_id: int) -> bool:

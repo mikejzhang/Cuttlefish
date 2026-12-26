@@ -4,6 +4,11 @@ The eval database is `<database name>_eval` on the same server. Each run starts 
 afresh: dropped, created and migrated to head, with its workspaces folder emptied, so
 runs are reproducible and ticket ids never meet an old run's working copies. The last
 run's tickets stay there to inspect until the next run.
+
+Ticket ids start again from the same numbers each run, so each run's working copies go
+in a folder named after the run: a path is never reused. Docker Desktop's file sharing
+can keep a stale view of a deleted folder, and a reused path then fails to mount
+("bind source path does not exist") although the folder is there.
 """
 
 import asyncio
@@ -49,10 +54,11 @@ async def reset_database(database_url: str) -> None:
     await asyncio.to_thread(command.upgrade, config, "head")
 
 
-def eval_environment(base: Settings, model: str) -> dict[str, str]:
+def eval_environment(base: Settings, model: str, run_id: str) -> dict[str, str]:
     """The environment variables that point a process at the evaluation: its database,
-    its own workspaces and its model. The sandbox code reads `get_settings()`, so the
-    process itself must be pointed there, not only the runner's settings."""
+    its own workspaces (a folder for this run) and its model. The sandbox code reads
+    `get_settings()`, so the process itself must be pointed there, not only the runner's
+    settings."""
     database_url = eval_database_url(base.database_url)
     if base.workspaces_dir is not None:
         workspaces = base.workspaces_dir.with_name(f"{base.workspaces_dir.name}{SUFFIX}")
@@ -62,7 +68,7 @@ def eval_environment(base: Settings, model: str) -> dict[str, str]:
         ).resolved_workspaces_dir()
     return {
         "CUTTLEFISH_DATABASE_URL": database_url,
-        "CUTTLEFISH_WORKSPACES_DIR": str(workspaces),
+        "CUTTLEFISH_WORKSPACES_DIR": str(workspaces / run_id),
         "CUTTLEFISH_MODEL": model,
     }
 

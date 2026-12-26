@@ -14,6 +14,7 @@ import logging
 import os
 import shutil
 import tempfile
+import uuid
 from pathlib import Path
 from typing import Annotated
 
@@ -82,7 +83,8 @@ def _run_tier(name: str, only: list[str], source: str | None, *, keep: bool) -> 
         raise typer.Exit(2) from error
 
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
-    os.environ.update(eval_environment(get_settings(), tier.model))
+    run_id = uuid.uuid4().hex[:12]
+    os.environ.update(eval_environment(get_settings(), tier.model, run_id))
     settings = get_settings()
     provider = setup_tracing("cuttlefish-eval")
     provider.add_span_processor(EvalTagger())
@@ -106,6 +108,7 @@ def _run_tier(name: str, only: list[str], source: str | None, *, keep: bool) -> 
         source=source or material.lock.repository,
         work_dir=work_dir,
         scoring=DockerScoring(work_dir, image_commit=material.lock.commit),
+        run_id=run_id,
     )
     typer.echo(
         f"Running tier {name!r}: {len(bug_ids)} bug(s) x {tier.repeats} on {tier.model}, "
@@ -126,7 +129,9 @@ def _run_tier(name: str, only: list[str], source: str | None, *, keep: bool) -> 
 
 async def _reset_and_run(evaluation: Evaluation) -> Report:
     await reset_database(evaluation.settings.database_url)
-    reset_workspaces(evaluation.settings.resolved_workspaces_dir())
+    # Each run's folder sits in the evaluation's; the earlier runs' go with the database.
+    reset_workspaces(evaluation.settings.resolved_workspaces_dir().parent)
+    evaluation.settings.resolved_workspaces_dir().mkdir()
     return await run_evaluation(evaluation)
 
 

@@ -3,10 +3,12 @@ real worker, gateway and lifecycle in a real eval database, with a scripted fake
 the harness's fake sandbox backend and a scoring backend that reads the fixed file."""
 
 import json
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -27,6 +29,7 @@ from cuttlefish.evaluation.runner import (
     run_evaluation,
 )
 from cuttlefish.lifecycle.states import State
+from cuttlefish.sandbox import WorkingCopy, WritePolicy
 from tests.evaluation.toy import (
     ACCEPTANCE_TEST,
     BUGGY,
@@ -378,3 +381,34 @@ async def test_each_kind_of_ticket_gets_its_own_spend_limit(
         ("Report received", Decimal(3)),
         ("Control run (evaluation only)", Decimal("0.4")),
     ]
+
+
+class _NoSandboxes(FakeBackend):
+    """Docker refusing every sandbox, as when it can't see the work folder."""
+
+    @asynccontextmanager
+    async def start_sandbox(self, copy: WorkingCopy, policy: WritePolicy) -> AsyncGenerator[Any]:
+        raise RuntimeError("bind source path does not exist")
+        yield
+
+
+async def test_a_run_the_worker_keeps_failing_is_left_out_of_the_metrics(
+    evaluation: Callable[..., Evaluation],
+) -> None:
+    """The worker logs the error and tries again until the run times out. That run
+    says nothing about the agent, so it and its control are not counted, and the
+    report lists it on its own with the error."""
+    run = replace(evaluation(triage_set=(), run_timeout_s=2, control=True), backend=_NoSandboxes())
+
+    report = await run_evaluation(run)
+
+    [row] = report.cuttlefish
+    assert row.note == "timed out in specifying"
+    assert row.worker_error.startswith("the worker failed ")
+    assert row.worker_error.endswith("last: bind source path does not exist")
+    assert len(report.control) == 1  # it ran, but isn't counted
+    assert metric(report, "fix_rate") is None
+    assert metric(report, "fix_rate", "control") is None
+    markdown = render_markdown(report)
+    assert "## Left out of the metrics" in markdown
+    assert "bind source path does not exist" in markdown.split("## Left out of the metrics")[1]

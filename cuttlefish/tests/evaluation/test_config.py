@@ -74,18 +74,20 @@ def test_a_tier_needs_a_priced_claude_model(tmp_path: Path, model: str, problem:
 
 
 def test_the_eval_environment_has_its_own_database_and_workspaces(tmp_path: Path) -> None:
+    """Each run gets its own workspaces folder, so a path is never reused (Docker
+    Desktop can fail to mount a reused one)."""
     base = Settings(database_url="postgresql+psycopg://u:p@localhost:5432/cuttlefish_eval_wt")
 
-    env = eval_environment(base, "anthropic:claude-sonnet-5-5")
+    env = eval_environment(base, "anthropic:claude-sonnet-5-5", "run-1")
 
     assert env["CUTTLEFISH_DATABASE_URL"].endswith("/cuttlefish_eval_wt_eval")
-    assert env["CUTTLEFISH_WORKSPACES_DIR"].endswith("workspaces/cuttlefish_eval_wt_eval")
+    assert env["CUTTLEFISH_WORKSPACES_DIR"].endswith("workspaces/cuttlefish_eval_wt_eval/run-1")
     assert env["CUTTLEFISH_MODEL"] == "anthropic:claude-sonnet-5-5"
 
     pinned = Settings(workspaces_dir=tmp_path / "ws")
-    assert eval_environment(pinned, "anthropic:claude-sonnet-5-5")[
+    assert eval_environment(pinned, "anthropic:claude-sonnet-5-5", "run-2")[
         "CUTTLEFISH_WORKSPACES_DIR"
-    ] == str(tmp_path / "ws_eval")
+    ] == str(tmp_path / "ws_eval" / "run-2")
 
 
 def test_the_command_refuses_an_unknown_tier_before_doing_anything() -> None:

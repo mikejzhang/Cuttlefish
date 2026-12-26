@@ -60,6 +60,11 @@ class AgentRow(_Model):
     cost_usd: Decimal
     seconds_to_preview: float | None
     note: str = ""
+    # Set when the worker kept failing until the run timed out: Docker unable to create
+    # a sandbox, say, or a crash in Cuttlefish itself. The run never got to show whether
+    # the agent can fix the bug, so it and its control are left out of the metrics, and
+    # the report lists it on its own so a crash can't hide.
+    worker_error: str = ""
 
 
 class ControlRow(_Model):
@@ -144,28 +149,31 @@ def build_report(
     not_run: Sequence[NotRun],
     triage_cost_usd: Decimal = Decimal(0),
 ) -> Report:
+    failed = {(row.bug_id, row.repeat) for row in cuttlefish if row.worker_error}
+    measured = [row for row in cuttlefish if (row.bug_id, row.repeat) not in failed]
+    measured_control = [row for row in control if (row.bug_id, row.repeat) not in failed]
     metrics = [
-        *_arm_metrics("cuttlefish", cuttlefish),
+        *_arm_metrics("cuttlefish", measured),
         _share(
             "specification_rate",
             "Specification rate",
             "cuttlefish",
-            [(row.repeat, bool(row.specified)) for row in cuttlefish],
+            [(row.repeat, bool(row.specified)) for row in measured],
         ),
         _share(
             "false_escalation_rate",
             "False escalation rate",
             "cuttlefish",
-            [(row.repeat, row.escalated) for row in cuttlefish],
+            [(row.repeat, row.escalated) for row in measured],
         ),
         _median(
             "median_seconds_to_preview",
             "Median time to Preview ready",
             "cuttlefish",
-            [row.seconds_to_preview for row in cuttlefish if row.seconds_to_preview is not None],
+            [row.seconds_to_preview for row in measured if row.seconds_to_preview is not None],
             "seconds",
         ),
-        *(_arm_metrics("control", control) if header.control else ()),
+        *(_arm_metrics("control", measured_control) if header.control else ()),
         _share(
             "triage_accuracy", "Triage accuracy", "triage", [(None, row.correct) for row in triage]
         ),
@@ -341,6 +349,17 @@ def render_markdown(report: Report) -> str:
         lines += [f"- {row.bug_id}, repeat {row.repeat}: {row.why}" for row in report.not_run]
     else:
         lines.append("Every planned run ran.")
+    if failed := [row for row in report.cuttlefish if row.worker_error]:
+        lines += [
+            "",
+            "## Left out of the metrics",
+            "",
+            "The worker kept failing until these runs timed out, so they never showed "
+            "whether the agent can fix the bug. They and their control runs are not "
+            "counted. Find the cause before trusting this report.",
+            "",
+            *(f"- {row.bug_id}, repeat {row.repeat}: {_cell(row.worker_error)}" for row in failed),
+        ]
     return "\n".join(lines) + "\n"
 
 
