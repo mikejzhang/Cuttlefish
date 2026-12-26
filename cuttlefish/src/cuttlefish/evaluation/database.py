@@ -16,6 +16,7 @@ from alembic.config import Config
 from sqlalchemy import make_url, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from cuttlefish.config import Settings
 from cuttlefish.db import create_engine
 from cuttlefish.db.models import OwnerSettings
 
@@ -46,6 +47,24 @@ async def reset_database(database_url: str) -> None:
     config = Config(str(ALEMBIC_INI))
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     await asyncio.to_thread(command.upgrade, config, "head")
+
+
+def eval_environment(base: Settings, model: str) -> dict[str, str]:
+    """The environment variables that point a process at the evaluation: its database,
+    its own workspaces and its model. The sandbox code reads `get_settings()`, so the
+    process itself must be pointed there, not only the runner's settings."""
+    database_url = eval_database_url(base.database_url)
+    if base.workspaces_dir is not None:
+        workspaces = base.workspaces_dir.with_name(f"{base.workspaces_dir.name}{SUFFIX}")
+    else:
+        workspaces = Settings(
+            database_url=database_url, workspaces_dir=None
+        ).resolved_workspaces_dir()
+    return {
+        "CUTTLEFISH_DATABASE_URL": database_url,
+        "CUTTLEFISH_WORKSPACES_DIR": str(workspaces),
+        "CUTTLEFISH_MODEL": model,
+    }
 
 
 def reset_workspaces(folder: Path) -> None:

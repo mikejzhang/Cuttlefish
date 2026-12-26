@@ -86,10 +86,13 @@ async def run_control(
     buggy: str,
     rules: PathRules,
     branch: str,
+    spend_limit_usd: Decimal,
 ) -> ControlFix:
-    """Ask for a fix of the code at `buggy` in `repo`, and commit it on `branch`."""
+    """Ask for a fix of the code at `buggy` in `repo`, and commit it on `branch`. The
+    call is held to `spend_limit_usd`, the control ticket's own limit."""
     async with sessions() as session, session.begin():
         ticket = await create_ticket(session, request_type, report, "Control run (evaluation only)")
+        ticket.spend_limit_usd = spend_limit_usd
     try:
         files = await _editable_files(repo, buggy, rules)
         try:

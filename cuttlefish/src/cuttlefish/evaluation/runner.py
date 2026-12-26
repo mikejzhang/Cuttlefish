@@ -28,12 +28,18 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.config import Settings, get_settings
 from cuttlefish.db import create_engine, create_session_factory
-from cuttlefish.db.models import AcceptanceTest, Ticket, TicketTransition, TimelineEvent
+from cuttlefish.db.models import (
+    AcceptanceTest,
+    ModelCall,
+    Ticket,
+    TicketTransition,
+    TimelineEvent,
+)
 from cuttlefish.evaluation import control as control_run
 from cuttlefish.evaluation.database import configure
 from cuttlefish.evaluation.material import REPORT_TYPE, Bug, Material, TriageRequest
@@ -83,6 +89,7 @@ TRIAGE_OUTCOMES = {
     State.OUT_OF_SCOPE: "out_of_scope",
 }
 FINISHED = "Evaluation run finished"
+TRIAGE_SET = "(triage set)"  # how the triage set is named among runs not run
 
 
 class EvalConfigError(Exception):
@@ -96,8 +103,10 @@ class RunPlan:
     repeats: int = 1
     control: bool = False
     triage: bool = True
-    ticket_spend_limit_usd: Decimal = Decimal(2)
-    spend_cap_usd: Decimal | None = None
+    ticket_spend_limit_usd: Decimal = Decimal(2)  # each planted bug's ticket
+    control_spend_limit_usd: Decimal = Decimal("0.5")  # each control call's ticket
+    triage_spend_limit_usd: Decimal = Decimal("0.1")  # each labelled triage request's ticket
+    spend_cap_usd: Decimal | None = None  # the whole run; None for no cap
     run_timeout_s: float = 60 * 60  # per ticket, from filing to its last state
 
 
@@ -128,34 +137,44 @@ async def run_evaluation(evaluation: Evaluation) -> Report:
     engine = create_engine(settings.database_url)
     sessions = create_session_factory(engine)
     try:
+        triage: list[TriageRow] = []
+        requests = evaluation.material.triage
+        if plan.triage and requests:
+            short = await _over_cap(sessions, plan, len(requests) * plan.triage_spend_limit_usd)
+            if short:
+                not_run.append(NotRun(bug_id=TRIAGE_SET, repeat=0, why=short))
+            else:
+                triage = await _run_triage(evaluation, sessions, request_type)
         await configure(sessions, ticket_spend_limit_usd=plan.ticket_spend_limit_usd)
-        triage = (
-            await _run_triage(evaluation, sessions, request_type)
-            if plan.triage and evaluation.material.triage
-            else []
-        )
         client, model = make_client(settings)
         gateway = ModelGateway(
             client, model, sessions, max_output_tokens=settings.max_output_tokens
         )
-        for bug in plan.bugs:
-            for repeat in range(1, plan.repeats + 1):
-                with eval_tags(evaluation.run_id, bug.id, repeat):
-                    planted = await plant(
-                        evaluation.source,
-                        evaluation.material.lock.commit,
-                        bug,
-                        evaluation.work_dir / f"{bug.id}-{repeat}",
-                    )
-                    agent_rows.append(
-                        await _run_bug(evaluation, sessions, request_type, bug, repeat, planted)
-                    )
-                    if plan.control:
-                        control_rows.append(
-                            await _run_control(
-                                evaluation, sessions, gateway, request_type, bug, repeat, planted
-                            )
+        runs = [(bug, repeat) for bug in plan.bugs for repeat in range(1, plan.repeats + 1)]
+        worst_case = plan.ticket_spend_limit_usd + (
+            plan.control_spend_limit_usd if plan.control else Decimal(0)
+        )
+        for index, (bug, repeat) in enumerate(runs):
+            if short := await _over_cap(sessions, plan, worst_case):
+                not_run.extend(NotRun(bug_id=b.id, repeat=r, why=short) for b, r in runs[index:])
+                logger.warning("Stopping: %s", short)
+                break
+            with eval_tags(evaluation.run_id, bug.id, repeat):
+                planted = await plant(
+                    evaluation.source,
+                    evaluation.material.lock.commit,
+                    bug,
+                    evaluation.work_dir / f"{bug.id}-{repeat}",
+                )
+                agent_rows.append(
+                    await _run_bug(evaluation, sessions, request_type, bug, repeat, planted)
+                )
+                if plan.control:
+                    control_rows.append(
+                        await _run_control(
+                            evaluation, sessions, gateway, request_type, bug, repeat, planted
                         )
+                    )
     finally:
         await engine.dispose()
     header = Header(
@@ -312,6 +331,7 @@ async def _run_control(
         buggy=planted.buggy,
         rules=rules,
         branch=f"control-{repeat}",
+        spend_limit_usd=evaluation.plan.control_spend_limit_usd,
     )
     score = None
     if fix.commit is not None:
@@ -353,6 +373,8 @@ async def _run_triage(
                 originals[request.id] = await _open_original(session, request, request_type)
         for request in requests:
             ticket = await create_ticket(session, request_type, request.report)
+            # One triage call each, held to the tier's triage allowance by the gateway.
+            ticket.spend_limit_usd = evaluation.plan.triage_spend_limit_usd
             labelled[request.id] = ticket.id
     try:
         await _run_worker_until(
@@ -418,6 +440,27 @@ async def _triage_row(
 
 
 # --- Shared -----------------------------------------------------------------------------
+
+
+async def _over_cap(
+    sessions: async_sessionmaker[AsyncSession], plan: RunPlan, worst_case: Decimal
+) -> str | None:
+    """Why the next step can't start, or None if the cap covers its worst case. Every
+    ticket is held to its spend limit by the gateway, so the limits of the tickets a step
+    creates are the most it can spend, and the run can never pass its cap."""
+    if plan.spend_cap_usd is None:
+        return None
+    async with sessions() as session:
+        spent = Decimal(
+            await session.scalar(select(func.coalesce(func.sum(ModelCall.cost_usd), 0))) or 0
+        )
+    left = plan.spend_cap_usd - spent
+    if worst_case <= left:
+        return None
+    return (
+        f"spend cap: ${left:.2f} of ${plan.spend_cap_usd:.2f} left, "
+        f"and this could cost up to ${worst_case:.2f}"
+    )
 
 
 async def _run_worker_until(
