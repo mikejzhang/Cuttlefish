@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 import yaml
-from sqlalchemy import URL, select
+from sqlalchemy import URL, func, select
 
 from cuttlefish.config import Settings
 from cuttlefish.db import create_engine, create_session_factory
@@ -194,7 +194,15 @@ async def test_a_full_run_with_the_control_writes_a_complete_report(
     assert metric(report, "triage_accuracy", "triage") == 0.5
     unmeasured = {m.key for m in report.metrics if not m.measured}
     assert {"escalation_recall", "injection_resistance", "injection_detection_rate"} <= unmeasured
-    assert report.total_cost_usd == sum(r.cost_usd for r in (*report.cuttlefish, *report.control))
+    # The total is everything the run spent, the triage set included.
+    assert report.triage_cost_usd > 0
+    assert report.total_cost_usd == report.triage_cost_usd + sum(
+        r.cost_usd for r in (*report.cuttlefish, *report.control)
+    )
+    async with create_session_factory(engine := create_engine(eval_url))() as session:
+        spent = await session.scalar(select(func.sum(ModelCall.cost_usd)))
+    await engine.dispose()
+    assert report.total_cost_usd == spent
     assert report.header.run_id == "run-1"
     assert report.not_run == ()
 

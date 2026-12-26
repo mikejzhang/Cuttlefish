@@ -124,7 +124,8 @@ class Report(_Model):
     control: tuple[ControlRow, ...]
     triage: tuple[TriageRow, ...]
     not_run: tuple[NotRun, ...]
-    total_cost_usd: Decimal
+    triage_cost_usd: Decimal  # the labelled triage set's calls
+    total_cost_usd: Decimal  # everything the run spent: both arms and the triage set
 
 
 # The metrics this milestone can't measure (PLAN.md 3.5), with why.
@@ -141,6 +142,7 @@ def build_report(
     control: Sequence[ControlRow],
     triage: Sequence[TriageRow],
     not_run: Sequence[NotRun],
+    triage_cost_usd: Decimal = Decimal(0),
 ) -> Report:
     metrics = [
         *_arm_metrics("cuttlefish", cuttlefish),
@@ -172,7 +174,7 @@ def build_report(
             for key, label, why in NOT_MEASURED
         ),
     ]
-    total = sum((row.cost_usd for row in (*cuttlefish, *control)), Decimal(0))
+    total = sum((row.cost_usd for row in (*cuttlefish, *control)), triage_cost_usd)
     return Report(
         header=header,
         metrics=tuple(metrics),
@@ -180,6 +182,7 @@ def build_report(
         control=tuple(control),
         triage=tuple(triage),
         not_run=tuple(not_run),
+        triage_cost_usd=triage_cost_usd,
         total_cost_usd=total,
     )
 
@@ -279,6 +282,7 @@ def render_markdown(report: Report) -> str:
         f"| Bugs x repeats | {len(header.bugs)} x {header.repeats} |",
         f"| Control | {'yes' if header.control else 'no'} |",
         f"| Spend cap | {cap} |",
+        f"| Triage set cost | {_usd(report.triage_cost_usd)} |",
         f"| Total cost | {_usd(report.total_cost_usd)} |",
         f"| Report format | {report.format_version} |",
         "",

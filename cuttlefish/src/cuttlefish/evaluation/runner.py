@@ -138,13 +138,15 @@ async def run_evaluation(evaluation: Evaluation) -> Report:
     sessions = create_session_factory(engine)
     try:
         triage: list[TriageRow] = []
+        triage_cost = Decimal(0)
         requests = evaluation.material.triage
         if plan.triage and requests:
             short = await _over_cap(sessions, plan, len(requests) * plan.triage_spend_limit_usd)
             if short:
                 not_run.append(NotRun(bug_id=TRIAGE_SET, repeat=0, why=short))
             else:
-                triage = await _run_triage(evaluation, sessions, request_type)
+                with eval_tags(evaluation.run_id, TRIAGE_SET, 0):
+                    triage, triage_cost = await _run_triage(evaluation, sessions, request_type)
         await configure(sessions, ticket_spend_limit_usd=plan.ticket_spend_limit_usd)
         client, model = make_client(settings)
         gateway = ModelGateway(
@@ -190,7 +192,7 @@ async def run_evaluation(evaluation: Evaluation) -> Report:
         control=plan.control,
         spend_cap_usd=plan.spend_cap_usd,
     )
-    return build_report(header, agent_rows, control_rows, triage, not_run)
+    return build_report(header, agent_rows, control_rows, triage, not_run, triage_cost)
 
 
 # --- Planted bugs -----------------------------------------------------------------------
@@ -361,8 +363,9 @@ async def _run_triage(
     evaluation: Evaluation,
     sessions: async_sessionmaker[AsyncSession],
     request_type: RequestType,
-) -> list[TriageRow]:
-    """Triage every labelled request with the pipeline paused, then close them all."""
+) -> tuple[list[TriageRow], Decimal]:
+    """Triage every labelled request with the pipeline paused, then close them all.
+    Returns the rows and what the triage calls cost."""
     requests = evaluation.material.triage
     await configure(sessions, paused=True)
     originals: dict[str, int] = {}
@@ -383,7 +386,10 @@ async def _run_triage(
             lambda: _triaged(sessions, list(labelled.values())),
             evaluation.plan.run_timeout_s,
         )
-        return [await _triage_row(sessions, request, labelled, originals) for request in requests]
+        rows = [await _triage_row(sessions, request, labelled, originals) for request in requests]
+        async with sessions() as session:
+            cost = sum([await ticket_spend(session, i) for i in labelled.values()], Decimal(0))
+        return rows, cost
     finally:
         await _cancel(sessions, [*originals.values(), *labelled.values()])
         await configure(sessions, paused=False)
