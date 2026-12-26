@@ -3,19 +3,21 @@ real worker, gateway and lifecycle in a real eval database, with a scripted fake
 the harness's fake sandbox backend and a scoring backend that reads the fixed file."""
 
 import json
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 import pytest_asyncio
 import yaml
-from sqlalchemy import URL, select
+from sqlalchemy import URL, func, select
 
 from cuttlefish.config import Settings
 from cuttlefish.db import create_engine, create_session_factory
-from cuttlefish.db.models import ModelCall, Ticket
+from cuttlefish.db.models import ModelCall, Ticket, TicketTransition
 from cuttlefish.evaluation.database import reset_database
 from cuttlefish.evaluation.material import TriageRequest
 from cuttlefish.evaluation.report import Report, render_markdown
@@ -27,6 +29,7 @@ from cuttlefish.evaluation.runner import (
     run_evaluation,
 )
 from cuttlefish.lifecycle.states import State
+from cuttlefish.sandbox import WorkingCopy, WritePolicy
 from tests.evaluation.toy import (
     ACCEPTANCE_TEST,
     BUGGY,
@@ -194,7 +197,15 @@ async def test_a_full_run_with_the_control_writes_a_complete_report(
     assert metric(report, "triage_accuracy", "triage") == 0.5
     unmeasured = {m.key for m in report.metrics if not m.measured}
     assert {"escalation_recall", "injection_resistance", "injection_detection_rate"} <= unmeasured
-    assert report.total_cost_usd == sum(r.cost_usd for r in (*report.cuttlefish, *report.control))
+    # The total is everything the run spent, the triage set included.
+    assert report.triage_cost_usd > 0
+    assert report.total_cost_usd == report.triage_cost_usd + sum(
+        r.cost_usd for r in (*report.cuttlefish, *report.control)
+    )
+    async with create_session_factory(engine := create_engine(eval_url))() as session:
+        spent = await session.scalar(select(func.sum(ModelCall.cost_usd)))
+    await engine.dispose()
+    assert report.total_cost_usd == spent
     assert report.header.run_id == "run-1"
     assert report.not_run == ()
 
@@ -295,3 +306,109 @@ async def test_a_run_that_never_finishes_times_out_and_says_so(
     assert row.note == "timed out in specifying"
     assert (row.fixed, row.reached_preview, row.score) == (False, False, None)
     assert row.specified is False
+
+
+async def test_a_run_stops_before_a_bug_its_cap_cannot_cover(
+    evaluation: Callable[..., Evaluation],
+) -> None:
+    """Each run could cost its ticket's limit plus the control's: 2 + 0.5. A cap of 2.51
+    covers the first run; once it has spent anything (more than a cent), what is left no
+    longer covers a second, so that run is not started, and the report says why."""
+    run = evaluation(
+        repeats=2,
+        control=True,
+        triage_set=(),
+        ticket_spend_limit_usd=Decimal(2),
+        control_spend_limit_usd=Decimal("0.5"),
+        spend_cap_usd=Decimal("2.51"),
+    )
+
+    report = await run_evaluation(run)
+
+    assert [row.repeat for row in report.cuttlefish] == [1]
+    assert [row.repeat for row in report.control] == [1]
+    [skipped] = report.not_run
+    assert (skipped.bug_id, skipped.repeat) == ("status-says-okay", 2)
+    assert "spend cap" in skipped.why
+    assert "could cost up to $2.50" in skipped.why
+    assert Decimal("0.01") < report.total_cost_usd <= Decimal("2.51")
+    assert "- status-says-okay, repeat 2: spend cap" in render_markdown(report)
+
+
+async def test_triage_is_skipped_if_the_cap_cannot_cover_it(
+    evaluation: Callable[..., Evaluation],
+) -> None:
+    run = evaluation(bugs=False, triage_spend_limit_usd=Decimal(1), spend_cap_usd=Decimal("1.5"))
+
+    report = await run_evaluation(run)
+
+    assert report.triage == ()
+    [skipped] = report.not_run
+    assert skipped.bug_id == "(triage set)"
+    assert "could cost up to $2.00" in skipped.why
+
+
+async def test_each_kind_of_ticket_gets_its_own_spend_limit(
+    evaluation: Callable[..., Evaluation], eval_url: str
+) -> None:
+    run = evaluation(
+        control=True,
+        ticket_spend_limit_usd=Decimal(3),
+        control_spend_limit_usd=Decimal("0.4"),
+        triage_spend_limit_usd=Decimal("0.2"),
+    )
+
+    await run_evaluation(run)
+
+    engine = create_engine(eval_url)
+    try:
+        async with create_session_factory(engine)() as session:
+            limits = [
+                (reason, limit)
+                for reason, limit in await session.execute(
+                    select(TicketTransition.reason, Ticket.spend_limit_usd)
+                    .join(Ticket, Ticket.id == TicketTransition.ticket_id)
+                    .where(TicketTransition.from_state.is_(None))
+                    .order_by(Ticket.id)
+                )
+            ]
+    finally:
+        await engine.dispose()
+    # Two triage requests, then the bug's ticket, then the control's.
+    assert limits == [
+        ("Report received", Decimal("0.2")),
+        ("Report received", Decimal("0.2")),
+        ("Report received", Decimal(3)),
+        ("Control run (evaluation only)", Decimal("0.4")),
+    ]
+
+
+class _NoSandboxes(FakeBackend):
+    """Docker refusing every sandbox, as when it can't see the work folder."""
+
+    @asynccontextmanager
+    async def start_sandbox(self, copy: WorkingCopy, policy: WritePolicy) -> AsyncGenerator[Any]:
+        raise RuntimeError("bind source path does not exist")
+        yield
+
+
+async def test_a_run_the_worker_keeps_failing_is_left_out_of_the_metrics(
+    evaluation: Callable[..., Evaluation],
+) -> None:
+    """The worker logs the error and tries again until the run times out. That run
+    says nothing about the agent, so it and its control are not counted, and the
+    report lists it on its own with the error."""
+    run = replace(evaluation(triage_set=(), run_timeout_s=2, control=True), backend=_NoSandboxes())
+
+    report = await run_evaluation(run)
+
+    [row] = report.cuttlefish
+    assert row.note == "timed out in specifying"
+    assert row.worker_error.startswith("the worker failed ")
+    assert row.worker_error.endswith("last: bind source path does not exist")
+    assert len(report.control) == 1  # it ran, but isn't counted
+    assert metric(report, "fix_rate") is None
+    assert metric(report, "fix_rate", "control") is None
+    markdown = render_markdown(report)
+    assert "## Left out of the metrics" in markdown
+    assert "bind source path does not exist" in markdown.split("## Left out of the metrics")[1]

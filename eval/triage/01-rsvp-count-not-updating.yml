@@ -1,9 +1,0 @@
-expected: actionable
-report:
-  title: Attendee count doesn't go up after I RSVP
-  steps_to_reproduce: |
-    1. Open Charity Fun Run.
-    2. Click RSVP.
-  expected_result: The "Going" count goes from 0 of 100 to 1 of 100.
-  actual_result: It says "You're going." but the count stays at 0 of 100 until I reload the page.
-  page_url: /events/12

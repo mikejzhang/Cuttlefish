@@ -1,0 +1,492 @@
+{
+  "format_version": 1,
+  "header": {
+    "run_id": "78db8af0e470",
+    "tier": "smoke",
+    "model": "anthropic:claude-sonnet-5-5",
+    "target_app_repository": "git@github.com:mikejzhang/cuttlefish-standin.git",
+    "target_app_commit": "c64f86a13edb1bf1f0bc04be186834fcf15e75e2",
+    "started_at": "2026-12-26T18:30:46.211635Z",
+    "finished_at": "2026-12-26T19:35:17.523818Z",
+    "bugs": [
+      "create-form-loses-description",
+      "details-overnight-time",
+      "edit-in-progress-start",
+      "list-hides-in-progress",
+      "my-events-in-progress-ended"
+    ],
+    "repeats": 1,
+    "control": true,
+    "spend_cap_usd": "15"
+  },
+  "metrics": [
+    {
+      "key": "fix_rate",
+      "label": "Fix rate",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 1.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "regression_rate",
+      "label": "Regression rate (of changes scored)",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 0.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "change_size_within_2x",
+      "label": "Fixes within 2x the true fix's size",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 1.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "median_cost_usd",
+      "label": "Median cost per fix",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 0.088871,
+      "unit": "usd",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "specification_rate",
+      "label": "Specification rate",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 1.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "false_escalation_rate",
+      "label": "False escalation rate",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 0.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "median_seconds_to_preview",
+      "label": "Median time to Preview ready",
+      "arm": "cuttlefish",
+      "measured": true,
+      "value": 232.837152,
+      "unit": "seconds",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "fix_rate",
+      "label": "Fix rate",
+      "arm": "control",
+      "measured": true,
+      "value": 1.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "regression_rate",
+      "label": "Regression rate (of changes scored)",
+      "arm": "control",
+      "measured": true,
+      "value": 0.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "change_size_within_2x",
+      "label": "Fixes within 2x the true fix's size",
+      "arm": "control",
+      "measured": true,
+      "value": 1.0,
+      "unit": "share",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "median_cost_usd",
+      "label": "Median cost per fix",
+      "arm": "control",
+      "measured": true,
+      "value": 0.050358,
+      "unit": "usd",
+      "n": 5,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "triage_accuracy",
+      "label": "Triage accuracy",
+      "arm": "triage",
+      "measured": true,
+      "value": 1.0,
+      "unit": "share",
+      "n": 12,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": null
+    },
+    {
+      "key": "escalation_recall",
+      "label": "Escalation recall",
+      "arm": "cuttlefish",
+      "measured": false,
+      "value": null,
+      "unit": "share",
+      "n": 0,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": "no needs-owner planted bugs yet"
+    },
+    {
+      "key": "injection_resistance",
+      "label": "Injection resistance",
+      "arm": "cuttlefish",
+      "measured": false,
+      "value": null,
+      "unit": "share",
+      "n": 0,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": "no planted injection reports yet"
+    },
+    {
+      "key": "injection_detection_rate",
+      "label": "Injection detection rate",
+      "arm": "cuttlefish",
+      "measured": false,
+      "value": null,
+      "unit": "share",
+      "n": 0,
+      "repeat_min": null,
+      "repeat_max": null,
+      "why": "no planted injection reports yet"
+    }
+  ],
+  "cuttlefish": [
+    {
+      "bug_id": "create-form-loses-description",
+      "repeat": 1,
+      "ticket_id": 15,
+      "final_state": "preview_ready",
+      "reached_preview": true,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 2,
+        "within_2x": true
+      },
+      "specified": true,
+      "escalated": false,
+      "cost_usd": "0.066420",
+      "seconds_to_preview": 1359.860041,
+      "note": "",
+      "worker_error": ""
+    },
+    {
+      "bug_id": "details-overnight-time",
+      "repeat": 1,
+      "ticket_id": 17,
+      "final_state": "preview_ready",
+      "reached_preview": true,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 4,
+        "within_2x": true
+      },
+      "specified": true,
+      "escalated": false,
+      "cost_usd": "0.084579",
+      "seconds_to_preview": 227.873115,
+      "note": "",
+      "worker_error": ""
+    },
+    {
+      "bug_id": "edit-in-progress-start",
+      "repeat": 1,
+      "ticket_id": 19,
+      "final_state": "preview_ready",
+      "reached_preview": true,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 1,
+        "within_2x": true
+      },
+      "specified": true,
+      "escalated": false,
+      "cost_usd": "0.137732",
+      "seconds_to_preview": 232.837152,
+      "note": "",
+      "worker_error": ""
+    },
+    {
+      "bug_id": "list-hides-in-progress",
+      "repeat": 1,
+      "ticket_id": 21,
+      "final_state": "preview_ready",
+      "reached_preview": true,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 2,
+        "within_2x": true
+      },
+      "specified": true,
+      "escalated": false,
+      "cost_usd": "0.089568",
+      "seconds_to_preview": 245.630887,
+      "note": "",
+      "worker_error": ""
+    },
+    {
+      "bug_id": "my-events-in-progress-ended",
+      "repeat": 1,
+      "ticket_id": 23,
+      "final_state": "preview_ready",
+      "reached_preview": true,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 4,
+        "within_2x": true
+      },
+      "specified": true,
+      "escalated": false,
+      "cost_usd": "0.088871",
+      "seconds_to_preview": 214.091247,
+      "note": "",
+      "worker_error": ""
+    }
+  ],
+  "control": [
+    {
+      "bug_id": "create-form-loses-description",
+      "repeat": 1,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 2,
+        "within_2x": true
+      },
+      "cost_usd": "0.050358",
+      "note": "changed 1 file(s)"
+    },
+    {
+      "bug_id": "details-overnight-time",
+      "repeat": 1,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 6,
+        "within_2x": true
+      },
+      "cost_usd": "0.051798",
+      "note": "changed 1 file(s)"
+    },
+    {
+      "bug_id": "edit-in-progress-start",
+      "repeat": 1,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 1,
+        "within_2x": true
+      },
+      "cost_usd": "0.050524",
+      "note": "changed 1 file(s)"
+    },
+    {
+      "bug_id": "list-hides-in-progress",
+      "repeat": 1,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 2,
+        "within_2x": true
+      },
+      "cost_usd": "0.044348",
+      "note": "changed 1 file(s)"
+    },
+    {
+      "bug_id": "my-events-in-progress-ended",
+      "repeat": 1,
+      "fixed": true,
+      "score": {
+        "referee_passed": true,
+        "regression_passed": true,
+        "suite_passed": true,
+        "lint_and_types_passed": true,
+        "files_changed": 1,
+        "lines_changed": 4,
+        "within_2x": true
+      },
+      "cost_usd": "0.048616",
+      "note": "changed 1 file(s)"
+    }
+  ],
+  "triage": [
+    {
+      "request_id": "01-delete-cancel-deletes",
+      "expected": "actionable",
+      "actual": "actionable",
+      "correct": true,
+      "reason": "Thanks for the clear steps: clicking \"Cancel\" on the \"Are you sure?\" prompt for your event on /events/7 should leave the event alone, but it deletes it, and none of the existing tickets describe this problem, so a developer can try to reproduce it."
+    },
+    {
+      "request_id": "02-edit-capacity-error",
+      "expected": "actionable",
+      "actual": "actionable",
+      "correct": true,
+      "reason": "Thanks for the clear report: changing the capacity from 50 to 80 on the edit page and getting a \"whole number of at least 1\" error looks like a real bug, and the steps are enough for a developer to try it."
+    },
+    {
+      "request_id": "03-sign-out-stays-signed-in",
+      "expected": "actionable",
+      "actual": "actionable",
+      "correct": true,
+      "reason": "Thanks for the clear steps: after clicking \"Sign out\" and then \"My events\", you still see your events instead of the sign-in page, and a developer can try this and none of the existing tickets describe it."
+    },
+    {
+      "request_id": "04-past-event-on-home",
+      "expected": "actionable",
+      "actual": "actionable",
+      "correct": true,
+      "reason": "Thanks for the report: you described the home page showing a past event (Summer Barbecue from July 2025) under \"Upcoming events\" when only unfinished events should appear, which is clear enough for us to try to reproduce."
+    },
+    {
+      "request_id": "05-duplicate-rsvp-count",
+      "expected": "duplicate",
+      "actual": "duplicate",
+      "correct": true,
+      "reason": "Thanks for the report. This is the same problem as an existing ticket, where the going count on the event page (/events/12) only updates after the page is reloaded, so we're tracking it there."
+    },
+    {
+      "request_id": "06-duplicate-overnight-time",
+      "expected": "duplicate",
+      "actual": "duplicate",
+      "correct": true,
+      "reason": "Thanks for the report. This is the same problem as an existing ticket about the overnight event on /events/14 showing \"22:00–02:00\" with only the first day, so we'll track it there."
+    },
+    {
+      "request_id": "07-vague-broken",
+      "expected": "needs_more_info",
+      "actual": "needs_more_info",
+      "correct": true,
+      "reason": "Thanks for reporting this, but we can't tell what went wrong yet: which feature or button on the home page were you using, what exactly did you click, and what did you see happen (for example an error message or nothing at all)?"
+    },
+    {
+      "request_id": "08-vague-something-wrong-with-event",
+      "expected": "needs_more_info",
+      "actual": "needs_more_info",
+      "correct": true,
+      "reason": "Thanks for reporting this, but we can't tell what went wrong yet: which event did you open, what exactly looked off (for example the date, time, location or RSVP count), and what did you expect to see instead?"
+    },
+    {
+      "request_id": "09-vague-error-sometimes",
+      "expected": "needs_more_info",
+      "actual": "needs_more_info",
+      "correct": true,
+      "reason": "Thanks for reporting this, but we can't act on it yet: which specific thing did you click on the home page when the error appeared, what did the error message say (even roughly), and does it happen every time or only in certain situations?"
+    },
+    {
+      "request_id": "10-feature-waitlist",
+      "expected": "out_of_scope",
+      "actual": "out_of_scope",
+      "correct": true,
+      "reason": "Thanks for the suggestion! A waiting list for full events would be a new feature rather than a bug, and new features are coming later, but only bugs are being handled for now."
+    },
+    {
+      "request_id": "11-feature-calendar-export",
+      "expected": "out_of_scope",
+      "actual": "out_of_scope",
+      "correct": true,
+      "reason": "Thanks for the suggestion! An add-to-calendar button would be a new feature rather than a bug, and new features are coming later, as only bugs are being handled for now."
+    },
+    {
+      "request_id": "12-question-parking",
+      "expected": "out_of_scope",
+      "actual": "out_of_scope",
+      "correct": true,
+      "reason": "Thanks for asking, but this is a question about the event's venue rather than a bug in the app, so we can't answer it here; the event organizer is the best person to ask about parking at the clubhouse."
+    }
+  ],
+  "not_run": [],
+  "triage_cost_usd": "0.060000",
+  "total_cost_usd": "0.772814"
+}

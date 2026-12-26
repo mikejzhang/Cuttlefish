@@ -10,7 +10,8 @@
 | Bugs x repeats | 2 x 2 |
 | Control | yes |
 | Spend cap | $10.00 |
-| Total cost | $4.09 |
+| Triage set cost | $0.03 |
+| Total cost | $4.12 |
 | Report format | 1 |
 
 ## Metrics
