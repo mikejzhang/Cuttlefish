@@ -11,6 +11,10 @@ Every call, in every stage and in triage, goes through `ModelGateway.call()`, wh
    section 8);
 4. **emits a span** with OpenTelemetry's generative AI attribute names.
 
+A call whose input and output couldn't fit in the model's context window is refused
+before it is made (`ContextTooLong`), like one over budget: the API would only reject
+it, and a conversation never gets shorter by itself.
+
 v1 works on one ticket at a time (spec 7.4), and triage and the agent never call for
 the same ticket at once, so the budget check doesn't need a lock.
 """
@@ -28,7 +32,10 @@ from cuttlefish.gateway.clients import ModelCallSpec, ModelClient, ModelRequest
 from cuttlefish.gateway.prices import ModelPrice, TokenUsage, price_of
 from cuttlefish.tracing import get_tracer
 
-__all__ = ["BudgetExceeded", "ModelGateway", "ticket_spend"]
+__all__ = ["CONTEXT_WINDOW", "BudgetExceeded", "ContextTooLong", "ModelGateway", "ticket_spend"]
+
+# Every model in the price table has a context window of a million tokens.
+CONTEXT_WINDOW = 1_000_000
 
 
 class BudgetExceeded(Exception):  # noqa: N818  (reads better at the raise site)
@@ -42,6 +49,19 @@ class BudgetExceeded(Exception):  # noqa: N818  (reads better at the raise site)
         super().__init__(
             f"Ticket {ticket_id} has spent ${spent} of ${limit}; a call that could cost "
             f"${worst_case} might go over"
+        )
+
+
+class ContextTooLong(Exception):  # noqa: N818  (reads better at the raise site)
+    """The call's input and output couldn't fit in the context window, so it wasn't made."""
+
+    def __init__(self, ticket_id: int, input_tokens: int, max_tokens: int):
+        self.ticket_id = ticket_id
+        self.input_tokens = input_tokens
+        self.max_tokens = max_tokens
+        super().__init__(
+            f"Ticket {ticket_id}: {input_tokens} input tokens and up to {max_tokens} output "
+            f"tokens don't fit in the {CONTEXT_WINDOW}-token context window"
         )
 
 
@@ -77,7 +97,8 @@ class ModelGateway:
         return self._model
 
     async def call(self, ticket_id: int, stage: str, request: ModelRequest) -> Message:
-        """Make one model call for `ticket_id`, or raise `BudgetExceeded`."""
+        """Make one model call for `ticket_id`, or raise `BudgetExceeded` or
+        `ContextTooLong`."""
         max_tokens = min(request.max_tokens or self._max_output_tokens, self._max_output_tokens)
         spec = ModelCallSpec(model=self._model, stage=stage, max_tokens=max_tokens, request=request)
         with self._tracer.start_as_current_span(
@@ -93,6 +114,9 @@ class ModelGateway:
         ) as span:
             spent, limit = await self._spend_and_limit(ticket_id)
             input_tokens = await self._client.count_tokens(spec)
+            if input_tokens + max_tokens > CONTEXT_WINDOW:
+                span.set_status(Status(StatusCode.ERROR, "context too long"))
+                raise ContextTooLong(ticket_id, input_tokens, max_tokens)
             worst_case = self._price.worst_case(input_tokens, max_tokens)
             span.set_attribute("cuttlefish.budget.spent_usd", str(spent))
             span.set_attribute("cuttlefish.budget.limit_usd", str(limit))
@@ -127,6 +151,8 @@ class ModelGateway:
                     "cuttlefish.duration_ms": duration_ms,
                 }
             )
+            if message.stop_details is not None and message.stop_details.category:
+                span.set_attribute("cuttlefish.refusal.category", message.stop_details.category)
             return message
 
     async def _spend_and_limit(self, ticket_id: int) -> tuple[Decimal, Decimal]:

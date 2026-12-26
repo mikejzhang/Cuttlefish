@@ -21,7 +21,7 @@ from pathlib import PurePosixPath
 from typing import Annotated, Any, Literal, TypedDict
 
 from anthropic.types import ToolParam
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from cuttlefish.harness.sandbox import StageSandbox
 from cuttlefish.sandbox import TestRun, TestStatus, TestTarget, ToolError, WritePolicy
@@ -91,6 +91,12 @@ class _Path(_Input):
     path: _Text
 
 
+class _Read(_Input):
+    path: _Text
+    start_line: Annotated[int, Field(ge=1)] | None = None
+    end_line: Annotated[int, Field(ge=1)] | None = None
+
+
 class _Search(_Input):
     pattern: _Text
     path: _Text
@@ -149,6 +155,7 @@ def _tool(name: str, description: str, properties: dict[str, Any]) -> ToolParam:
 
 
 _STRING = {"type": "string"}
+_LINE = {"type": ["integer", "null"]}
 
 _COMMON: tuple[ToolParam, ...] = (
     _tool(
@@ -156,7 +163,12 @@ _COMMON: tuple[ToolParam, ...] = (
         "List the files under a folder of the repository ('.' for all of it).",
         {"path": _STRING},
     ),
-    _tool("read_file", "Read a file of the repository.", {"path": _STRING}),
+    _tool(
+        "read_file",
+        "Read a file of the repository, or only lines start_line to end_line of it "
+        "(counting from 1, both included; null for the start or the end of the file).",
+        {"path": _STRING, "start_line": _LINE, "end_line": _LINE},
+    ),
     _tool(
         "search",
         "Find lines matching a regular expression (Python syntax) in files under a folder.",
@@ -255,7 +267,8 @@ async def _dispatch(
             files = await sandbox.list_files(_Path.model_validate(data).path)
             return ToolResult("\n".join(files) if files else "(no files)")
         case "read_file":
-            return ToolResult(await sandbox.read_file(_Path.model_validate(data).path))
+            read = _Read.model_validate(data)
+            return ToolResult(_lines(await sandbox.read_file(read.path), read))
         case "search":
             query = _Search.model_validate(data)
             matches = await sandbox.search(query.pattern, query.path)
@@ -299,6 +312,17 @@ async def _dispatch(
             )
         case _:  # pragma: no cover  (names are checked against the definitions first)
             raise AssertionError(name)
+
+
+def _lines(content: str, read: _Read) -> str:
+    if read.start_line is None and read.end_line is None:
+        return content
+    lines = content.splitlines(keepends=True)
+    start = read.start_line or 1
+    end = min(read.end_line or len(lines), len(lines))
+    if start > end:
+        raise ToolError(f"{read.path} has {len(lines)} lines; lines {start} to {end} are empty")
+    return f"[lines {start} to {end} of {len(lines)}]\n" + "".join(lines[start - 1 : end])
 
 
 def _test_target(tests: _Tests) -> TestTarget:
@@ -351,13 +375,19 @@ def format_test_run(run: TestRun) -> str:
 
 
 def truncate(text: str, limit: int) -> str:
-    """Keep the start and the end of a long text, where results and errors usually are."""
+    """Keep the start and the end of a long text, where results and errors usually are,
+    and say how to see what was cut."""
     if len(text) <= limit:
         return text
     head = limit // 3
     tail = limit - head
     cut = len(text) - head - tail
-    return f"{text[:head]}\n[... {cut} characters cut ...]\n{text[-tail:]}"
+    marker = (
+        f"[... {cut} of {len(text)} characters cut. To see them, read a file in parts with "
+        "read_file's start_line and end_line, narrow a search, or filter a command's "
+        "output ...]"
+    )
+    return f"{text[:head]}\n{marker}\n{text[-tail:]}"
 
 
 def _indent(text: str) -> str:
