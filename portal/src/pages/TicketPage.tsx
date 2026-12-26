@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
 import { api, ApiError, type TicketDetail } from "../api";
+import { ResubmitForm } from "../components/ResubmitForm";
+import { TicketControls } from "../components/TicketControls";
 import { Timeline } from "../components/Timeline";
 import { formatDateTime, formatUsd } from "../format";
 import { ticketKey, useTicketEvents } from "../live";
@@ -37,13 +39,15 @@ export function TicketPage() {
         {data.mine && <span className="tag">Yours</span>}
       </p>
       {data.triage_reason && <p className="triage-reason">{data.triage_reason}</p>}
-      {data.duplicate_of_id !== null && (
+      {data.state === "duplicate" && data.duplicate_of_id !== null && (
         <p>
           Duplicate of <Link to={`/tickets/${data.duplicate_of_id}`}>#{data.duplicate_of_id}</Link>
         </p>
       )}
 
       <OwnerPanel ticket={data} />
+      <TicketControls ticket={data} />
+      {data.actions.includes("resubmit") && <ResubmitForm ticket={data} />}
 
       <section>
         <h2>Report</h2>
