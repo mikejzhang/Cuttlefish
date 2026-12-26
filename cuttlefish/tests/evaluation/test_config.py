@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 from cuttlefish.config import Settings
 from cuttlefish.evaluation.__main__ import app
 from cuttlefish.evaluation.config import load_config, tier_bugs
-from cuttlefish.evaluation.database import eval_environment
+from cuttlefish.evaluation.database import eval_environment, reset_workspaces
 from cuttlefish.evaluation.material import MaterialError, load_material
 
 
@@ -102,3 +102,19 @@ def test_the_command_without_a_tier_shows_its_help() -> None:
 
     assert result.exit_code in (0, 2)
     assert "--tier" in result.output
+
+
+def test_resetting_the_workspaces_empties_the_folder_but_keeps_it(tmp_path: Path) -> None:
+    """Docker Desktop can lose sight of a folder deleted and made again, so the
+    workspaces folder itself must survive a reset."""
+    folder = tmp_path / "ws_eval"
+    (folder / "old-run" / "ticket-15").mkdir(parents=True)
+    (folder / "stray.txt").write_text("x")
+    inode = folder.stat().st_ino
+
+    reset_workspaces(folder)
+
+    assert list(folder.iterdir()) == []
+    assert folder.stat().st_ino == inode
+    reset_workspaces(tmp_path / "new")  # a folder that doesn't exist yet is made
+    assert (tmp_path / "new").is_dir()

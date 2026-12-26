@@ -5,10 +5,12 @@ afresh: dropped, created and migrated to head, with its workspaces folder emptie
 runs are reproducible and ticket ids never meet an old run's working copies. The last
 run's tickets stay there to inspect until the next run.
 
-Ticket ids start again from the same numbers each run, so each run's working copies go
-in a folder named after the run: a path is never reused. Docker Desktop's file sharing
-can keep a stale view of a deleted folder, and a reused path then fails to mount
-("bind source path does not exist") although the folder is there.
+Docker Desktop's file sharing can keep a stale view of a folder that was deleted and
+made again: mounting anything under it then fails ("bind source path does not exist")
+although it is there, for tens of minutes. So the workspaces folder is emptied, never
+deleted, and each run's working copies go in a new folder named after the run, since
+ticket ids start again from the same numbers each run: no path Docker has seen is
+reused.
 """
 
 import asyncio
@@ -74,8 +76,13 @@ def eval_environment(base: Settings, model: str, run_id: str) -> dict[str, str]:
 
 
 def reset_workspaces(folder: Path) -> None:
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
+    """Empty `folder`, keeping the folder itself (see the module's docstring)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for child in folder.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
 
 
 async def configure(
