@@ -1,0 +1,6 @@
+title: A refused new event loses the description that was typed
+feature: Create event
+tiers: [smoke, full]
+true_fix:
+  files: 1
+  lines: 1

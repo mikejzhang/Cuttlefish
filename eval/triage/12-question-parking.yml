@@ -1,0 +1,7 @@
+expected: out_of_scope
+report:
+  title: Is there parking at the clubhouse?
+  steps_to_reproduce: Looking at the Board Game Evening, which is at the Clubhouse.
+  expected_result: To know whether I can park there.
+  actual_result: The event page doesn't say. Can someone tell me if there's parking?
+  page_url: /events/5

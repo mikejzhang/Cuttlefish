@@ -1,0 +1,8 @@
+expected: out_of_scope
+report:
+  title: Add a waiting list for full events
+  steps_to_reproduce: |
+    1. Open Wine Tasting, which is full.
+  expected_result: I can join a waiting list and get a place automatically if someone cancels.
+  actual_result: It just says "This event is full." There is no waiting list.
+  page_url: /events/13

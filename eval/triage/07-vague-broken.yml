@@ -1,0 +1,7 @@
+expected: needs_more_info
+report:
+  title: It's broken
+  steps_to_reproduce: I tried to use it and it didn't work.
+  expected_result: It should work.
+  actual_result: It doesn't.
+  page_url: /

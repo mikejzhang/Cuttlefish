@@ -1,0 +1,22 @@
+diff --git a/src/app/my-events/page.tsx b/src/app/my-events/page.tsx
+index b3b07d1..9a00ec8 100644
+--- a/src/app/my-events/page.tsx
++++ b/src/app/my-events/page.tsx
+@@ -3,7 +3,7 @@ import Link from "next/link";
+ import { Suspense } from "react";
+ import type { Event } from "@/db/schema";
+ import { now } from "@/lib/clock";
+-import { getEventsCreatedBy, getEventsUserIsGoingTo, hasEnded } from "@/lib/events";
++import { getEventsCreatedBy, getEventsUserIsGoingTo } from "@/lib/events";
+ import { formatEventTime } from "@/lib/format";
+ import { requireUserId } from "@/lib/session";
+
+@@ -31,7 +31,7 @@ function MyEventList({ label, events, emptyText, currentTime }: ListProps) {
+           </h3>
+           <p>{formatEventTime(event.startsAt, event.endsAt)}</p>
+           <p>{event.location}</p>
+-          {hasEnded(event, currentTime) && <p className="note">Ended</p>}
++          {event.startsAt <= currentTime && <p className="note">Ended</p>}
+         </li>
+       ))}
+     </ul>

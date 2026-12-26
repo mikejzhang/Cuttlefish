@@ -1,0 +1,6 @@
+title: Editing an event in progress is refused because its start has passed
+feature: Edit event
+tiers: [smoke, full]
+true_fix:
+  files: 1
+  lines: 1

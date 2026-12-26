@@ -1,0 +1,8 @@
+expected: out_of_scope
+report:
+  title: Please let me add events to my calendar
+  steps_to_reproduce: |
+    1. Open any event I'm going to.
+  expected_result: A button to download the event for Google Calendar or Outlook.
+  actual_result: There's no way to add it to my calendar.
+  page_url: /events/5

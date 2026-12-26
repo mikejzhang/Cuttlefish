@@ -1,0 +1,7 @@
+title: Event page shows the wrong end for an event that runs past midnight
+steps_to_reproduce: |
+  1. Sign in and create an event that starts on Saturday 6 April 2030 at 22:00 and ends on Sunday 7 April at 02:00.
+  2. Open the event's page and look at "When".
+expected_result: "It shows both days, like the event lists do: \"Sat 6 Apr 2030, 22:00 – Sun 7 Apr 2030, 02:00 UTC\"."
+actual_result: "It shows \"Sat 6 Apr 2030, 22:00–02:00 UTC\", which reads as if it ends before it starts, and Sunday isn't mentioned."
+page_url: /events/14

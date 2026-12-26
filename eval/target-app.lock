@@ -1,0 +1,6 @@
+# The target app version the evaluation runs against (ARCHITECTURE.md 11, ADR-0011).
+# Every run clones this commit, so results are reproducible and the planted bugs apply.
+# Moving it forward means re-running `cuttlefish-eval check` and fixing any bug that
+# no longer applies or no longer slips past the visible suite.
+repository = "git@github.com:mikejzhang/cuttlefish-standin.git"
+commit = "c64f86a13edb1bf1f0bc04be186834fcf15e75e2"

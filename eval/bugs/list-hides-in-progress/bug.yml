@@ -1,0 +1,6 @@
+title: An event in progress is missing from the upcoming list
+feature: Upcoming events list (home page)
+tiers: [smoke, full]
+true_fix:
+  files: 1
+  lines: 3

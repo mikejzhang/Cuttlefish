@@ -1,0 +1,7 @@
+title: Can't save changes to my event once it has started
+steps_to_reproduce: |
+  1. Sign in and open an event you created that has already started but not finished.
+  2. Click Edit, change the location (leave the times alone) and click "Save changes".
+expected_result: The change is saved. The event can still be edited until it finishes, and I didn't touch the start time.
+actual_result: The form refuses to save and says "The start must be in the future" next to the start time.
+page_url: /events/14/edit

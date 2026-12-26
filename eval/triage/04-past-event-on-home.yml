@@ -1,0 +1,8 @@
+expected: actionable
+report:
+  title: Last year's barbecue is listed as upcoming
+  steps_to_reproduce: |
+    1. Sign in and look at the home page.
+  expected_result: Only events that haven't finished are listed.
+  actual_result: Summer Barbecue from July 2025 is at the top of "Upcoming events".
+  page_url: /

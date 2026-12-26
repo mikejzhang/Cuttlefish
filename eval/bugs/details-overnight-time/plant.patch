@@ -1,0 +1,24 @@
+diff --git a/src/app/events/[id]/page.tsx b/src/app/events/[id]/page.tsx
+index d637e2d..88adbe5 100644
+--- a/src/app/events/[id]/page.tsx
++++ b/src/app/events/[id]/page.tsx
+@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
+ import { Suspense } from "react";
+ import { now } from "@/lib/clock";
+ import { getEvent, hasEnded, parseEventId } from "@/lib/events";
+-import { formatEventTime } from "@/lib/format";
++import { formatDate, formatTime } from "@/lib/format";
+ import { canDeleteEvent, canEditEvent } from "@/lib/permissions";
+ import { isGoing, rsvpProblem } from "@/lib/rsvps";
+ import { requireUserId } from "@/lib/session";
+@@ -32,7 +32,9 @@ async function EventDetails({ params }: { params: Promise<{ id: string }> }) {
+       {ended && <p className="note">This event has ended.</p>}
+       <dl>
+         <dt>When</dt>
+-        <dd>{formatEventTime(event.startsAt, event.endsAt)}</dd>
++        <dd>
++          {formatDate(event.startsAt)}, {formatTime(event.startsAt)}–{formatTime(event.endsAt)} UTC
++        </dd>
+         <dt>Where</dt>
+         <dd>{event.location}</dd>
+         <dt>Organiser</dt>
