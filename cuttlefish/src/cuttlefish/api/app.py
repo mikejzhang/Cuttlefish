@@ -15,12 +15,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
 from cuttlefish.api.identity import MIN_KEY_BYTES
+from cuttlefish.api.live import TicketListener, conninfo
 from cuttlefish.api.redaction import Redactor
-from cuttlefish.api.routes import auth, me, request_types, tickets
+from cuttlefish.api.routes import auth, events, me, request_types, tickets
 from cuttlefish.api.routes.tickets import SubmissionErrors, SubmissionRejected
 from cuttlefish.api.services import Services
 from cuttlefish.api.static import portal_router
@@ -61,15 +62,20 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         if services.redactor is None:
             services.redactor = await asyncio.to_thread(Redactor)
-        if services.sessions is not None:  # given by the caller, which also disposes of it
-            yield
-            return
-        engine = create_engine(settings.database_url)
-        services.sessions = create_session_factory(engine)
+        engine = None
+        if services.sessions is None:  # otherwise given by the caller, who disposes of it
+            engine = create_engine(settings.database_url)
+            services.sessions = create_session_factory(engine)
+        # Listen on the database the sessions use, which in tests isn't the configured one.
+        bind: AsyncEngine = services.sessions.kw["bind"]
+        services.listener = TicketListener(conninfo(bind.url))
+        await services.listener.start()
         try:
             yield
         finally:
-            await engine.dispose()
+            await services.listener.stop()
+            if engine is not None:
+                await engine.dispose()
 
     app = FastAPI(title="Cuttlefish", lifespan=lifespan, docs_url="/api/docs", redoc_url=None)
     app.state.services = services
@@ -86,6 +92,7 @@ def create_app(
     app.include_router(me.router)
     app.include_router(request_types.router)
     app.include_router(tickets.router)
+    app.include_router(events.router)
     app.include_router(portal_router(settings.portal_dist))  # last: it catches every other path
     return app
 
