@@ -99,6 +99,11 @@ def add_loop(builder: StateGraph[StageState, StageContext], *, stage: str, after
                         f"Stopped before a model call that could exceed the spend limit "
                         f"(${refused.spent} spent of ${refused.limit})."
                     ),
+                    detail={
+                        "spent_usd": str(refused.spent),
+                        "limit_usd": str(refused.limit),
+                        "worst_case_usd": str(refused.worst_case),
+                    },
                 )
                 return {"outcome": outcome}
             except ContextTooLong as refused:
@@ -106,7 +111,12 @@ def add_loop(builder: StateGraph[StageState, StageContext], *, stage: str, after
                     f"Stopped: the conversation grew to {refused.input_tokens} tokens, too "
                     "long for the model's context window."
                 )
-                return {"outcome": Outcome(kind="model_stopped", summary=summary)}
+                detail = {
+                    "stop_reason": "context_too_long",
+                    "input_tokens": refused.input_tokens,
+                    "max_tokens": refused.max_tokens,
+                }
+                return {"outcome": Outcome(kind="model_stopped", summary=summary, detail=detail)}
         await _record_text(context, message)
         update: dict[str, Any] = {
             "messages": [{"role": "assistant", "content": _content(message)}],
@@ -188,17 +198,22 @@ async def _run_tools(
 
 def _model_stopped(message: Message) -> Outcome | None:
     """The outcome for a reply the run can't continue from, or None."""
+    detail: dict[str, Any] = {"stop_reason": message.stop_reason}
     match message.stop_reason:
         case "refusal":
             details = message.stop_details
-            category = details.category if details and details.category else "no category"
+            category = details.category if details and details.category else None
             explanation = f" {details.explanation}" if details and details.explanation else ""
-            summary = f"Stopped: the model declined to continue ({category}).{explanation}"
+            summary = (
+                f"Stopped: the model declined to continue ({category or 'no category'})."
+                f"{explanation}"
+            )
+            detail["refusal_category"] = category
         case "model_context_window_exceeded":
             summary = "Stopped: the conversation filled the model's context window."
         case _:
             return None
-    return Outcome(kind="model_stopped", summary=summary)
+    return Outcome(kind="model_stopped", summary=summary, detail=detail)
 
 
 def _cut_off(calls: list[dict[str, Any]], times: int) -> dict[str, Any]:

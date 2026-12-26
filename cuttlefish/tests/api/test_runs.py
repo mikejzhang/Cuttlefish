@@ -9,9 +9,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.api.runs import times_from
-from cuttlefish.db.models import AcceptanceTest, ModelCall, TicketTransition
+from cuttlefish.db.models import AcceptanceTest, ModelCall, TicketTransition, Visibility
 from cuttlefish.lifecycle.states import Actor, Stage, State
 from cuttlefish.lifecycle.transitions import transition
+from cuttlefish.tracing import record_step
+from cuttlefish.worker.agent import NEEDS_OWNER_REASON
 from tests.api.test_controls import TO_NEEDS_OWNER
 from tests.lifecycle.helpers import SYS, Step, new_ticket, walk
 
@@ -154,13 +156,21 @@ async def test_without_a_frozen_test_the_owner_sees_the_latest_try(
     assert (test["version"], test["frozen"]) == (2, False)
 
 
-EVIDENCE = "Needs the developer: test tests/tasks.test.ts asserts the old date format."
+EVIDENCE = (
+    "An existing test asserts the buggy behaviour: tests/tasks.test.ts. It expects the old "
+    "date format."
+)
 
 
 async def _blocked_ticket(sessions: Sessions) -> int:
+    """A ticket in *Needs owner* as the worker leaves it: a plain reason for the
+    requester, and the evidence in an owner-only `needs_owner` event (#42)."""
     async with sessions() as session, session.begin():
         ticket = await walk(session, await new_ticket(session), TO_NEEDS_OWNER[:-1])
-        await transition(session, ticket, State.NEEDS_OWNER, EVIDENCE, Actor.SYSTEM)
+        await transition(session, ticket, State.NEEDS_OWNER, NEEDS_OWNER_REASON, Actor.SYSTEM)
+        data = {"kind": "blocking_test", "path": "tests/tasks.test.ts", "detail": "..."}
+        with record_step(session, ticket.id, "needs_owner", EVIDENCE, Visibility.OWNER, data):
+            pass
         return ticket.id
 
 
@@ -169,7 +179,9 @@ async def test_the_owner_sees_a_blocked_tickets_evidence_while_it_waits(
 ) -> None:
     ticket_id = await _blocked_ticket(session_factory)
 
-    assert (await owner.get(f"/api/tickets/{ticket_id}")).json()["needs_owner_evidence"] == EVIDENCE
+    shown = (await owner.get(f"/api/tickets/{ticket_id}")).json()
+    assert shown["needs_owner_evidence"] == EVIDENCE
+    assert [entry["kind"] for entry in shown["timeline"]][-1] == "needs_owner"
 
     # Sent back, it no longer waits on the owner.
     await owner.post(f"/api/tickets/{ticket_id}/send-back", json={"note": "Test fixed"})
@@ -180,4 +192,6 @@ async def test_a_requester_gets_no_evidence_field(
     requester: AsyncClient, session_factory: Sessions
 ) -> None:
     ticket_id = await _blocked_ticket(session_factory)
-    assert (await requester.get(f"/api/tickets/{ticket_id}")).json()["needs_owner_evidence"] is None
+    shown = (await requester.get(f"/api/tickets/{ticket_id}")).json()
+    assert shown["needs_owner_evidence"] is None
+    assert "tests/tasks.test.ts" not in str(shown)  # not in the timeline or reasons either

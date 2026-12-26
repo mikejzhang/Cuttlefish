@@ -32,7 +32,7 @@ import logging
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, replace
-from typing import cast
+from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -42,7 +42,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.config import Settings
-from cuttlefish.db.models import AcceptanceTest, Ticket, TicketTransition
+from cuttlefish.db.models import AcceptanceTest, Ticket, TicketTransition, Visibility
 from cuttlefish.gateway import ModelGateway
 from cuttlefish.harness import implement, specify
 from cuttlefish.harness.checkpoints import checkpoint_config
@@ -71,10 +71,12 @@ from cuttlefish.lifecycle.states import AGENT_STATES, Actor, State
 from cuttlefish.lifecycle.transitions import transition
 from cuttlefish.sandbox import FrozenTest, WorkingCopy, WorkingCopyError, WritePolicy
 from cuttlefish.sandbox.git import git
-from cuttlefish.tracing import get_tracer
+from cuttlefish.tracing import get_tracer, record_step
 
 __all__ = [
+    "FAILED_REASON",
     "IMPLEMENT",
+    "NEEDS_OWNER_REASON",
     "SPECIFY",
     "StageSpec",
     "WorkerDeps",
@@ -85,6 +87,13 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
+
+# What the requester reads when a stage ends this way (spec 7.4a, section 8). The owner
+# also gets the technical summary, in an owner-only event.
+NEEDS_OWNER_REASON = "The fix needs the app's developer. They have been told what is blocking it."
+FAILED_REASON = (
+    "We couldn't fix this automatically. The app's developer has the details and can try again."
+)
 
 type Graph = CompiledStateGraph[StageState, StageContext, StageState, StageState]
 
@@ -362,12 +371,20 @@ async def _after_verify(deps: WorkerDeps, ticket_id: int, values: StageState) ->
 async def _apply(
     deps: WorkerDeps, ticket_id: int, spec: StageSpec, outcome: Outcome, values: StageState
 ) -> None:
-    """Turn the run's outcome into one transition (ADR-0004)."""
+    """Turn the run's outcome into one transition (ADR-0004).
+
+    The move's reason is shown to the requester. For *Needs owner* and *Failed* it is a
+    plain sentence (spec 7.4a, section 8), and the technical summary goes into an
+    owner-only event in the same transaction: `needs_owner`, with the accepted evidence,
+    or `stage_failed`, with what was tried.
+    """
     async with deps.sessions() as session, session.begin():
         ticket = await session.get_one(Ticket, ticket_id)
         if ticket.state not in spec.states:
             logger.info("Ticket %s left %s before its outcome was applied", ticket_id, spec.name)
             return
+        reason = outcome["summary"]
+        owner_event: tuple[str, dict[str, Any]] | None = None
         match outcome["kind"]:
             case "test_fails_on_original":
                 await _save_tests(session, ticket, values.get("tested", []), freeze_last=True)
@@ -376,12 +393,19 @@ async def _apply(
                 await _save_tests(session, ticket, values.get("tested", []), freeze_last=False)
                 to_state = State.NEEDS_MORE_INFO
             case "needs_owner":
-                to_state = State.NEEDS_OWNER
+                to_state, reason = State.NEEDS_OWNER, NEEDS_OWNER_REASON
+                owner_event = ("needs_owner", dict(outcome.get("evidence", {})))
             case "verified":
                 to_state = State.PREVIEW_READY
             case "attempts_exhausted" | "out_of_budget" | "model_stopped":
-                to_state = State.FAILED
-        await transition(session, ticket, to_state, outcome["summary"], Actor.SYSTEM)
+                to_state, reason = State.FAILED, FAILED_REASON
+                details = {"stage": spec.name, "outcome": outcome["kind"]}
+                owner_event = ("stage_failed", {**details, **outcome.get("detail", {})})
+        await transition(session, ticket, to_state, reason, Actor.SYSTEM)
+        if owner_event is not None:
+            kind, data = owner_event
+            with record_step(session, ticket_id, kind, outcome["summary"], Visibility.OWNER, data):
+                pass
 
 
 async def _save_tests(

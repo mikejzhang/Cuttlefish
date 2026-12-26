@@ -35,7 +35,7 @@ from cuttlefish.harness.stage import Outcome, StageContext, StageState
 from cuttlefish.sandbox import VerifyResult
 from cuttlefish.tracing import record_step
 
-__all__ = ["CHECK_CLAIM", "STAGE", "VERIFY", "implement_graph"]
+__all__ = ["CHECK_CLAIM", "STAGE", "VERIFY", "describe_evidence", "implement_graph"]
 
 STAGE = "implement"
 CHECK_CLAIM = "check_claim"
@@ -48,10 +48,7 @@ async def check_claim(state: StageState, runtime: Runtime[StageContext]) -> dict
         evidence = dict(claim["input"])
         return {
             "outcome": Outcome(
-                kind="needs_owner",
-                summary=f"Needs the developer: {evidence['kind']} {evidence['path']}. "
-                f"{evidence['detail']}",
-                evidence=evidence,
+                kind="needs_owner", summary=describe_evidence(evidence), evidence=evidence
             )
         }
     return {}
@@ -84,6 +81,12 @@ async def verify(state: StageState, runtime: Runtime[StageContext]) -> dict[str,
             kind="attempts_exhausted",
             summary=f"Verification failed on the last attempt ({attempts} of "
             f"{context.attempt_limit}): {_failures(result)}",
+            detail={
+                "attempts": attempts,
+                "attempt_limit": context.attempt_limit,
+                "failed_checks": [check.name for check in result.checks if not check.passed],
+                "protected_paths_changed": list(result.protected_paths_changed),
+            },
         )
         return update
     feedback = (
@@ -91,6 +94,20 @@ async def verify(state: StageState, runtime: Runtime[StageContext]) -> dict[str,
         f"{_details(result)}\n\nFix the code so every check passes, then call `finish` again."
     )
     return {**update, **new_pass(feedback)}
+
+
+# What blocks the fix, as the owner reads it (spec 7.4a).
+_BLOCKERS = {
+    "blocking_test": "An existing test asserts the buggy behaviour",
+    "schema_change": "The fix needs a database schema change",
+    "config_change": "The fix needs a configuration change",
+}
+
+
+def describe_evidence(evidence: dict[str, Any]) -> str:
+    """Accepted *Needs owner* evidence as one readable line, for the owner only."""
+    blocker = _BLOCKERS.get(str(evidence["kind"]), str(evidence["kind"]))
+    return f"{blocker}: {evidence['path']}. {evidence['detail']}"
 
 
 def _summary(result: VerifyResult) -> dict[str, Any]:
