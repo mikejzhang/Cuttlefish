@@ -42,6 +42,9 @@ const BASE: TicketDetail = {
   requester: null,
   cost: null,
   screenshot_ids: null,
+  stages: [],
+  acceptance_test: null,
+  needs_owner_evidence: null,
 };
 
 function serve(detail: TicketDetail) {
@@ -152,7 +155,7 @@ describe("the ticket page, live", () => {
     expect(within(events[2] as HTMLElement).getByText("Writing a failing test")).toBeInTheDocument();
   });
 
-  it("updates the state and running cost, fetching the ticket again when the state changes", async () => {
+  it("updates the state and running cost, fetching the ticket again when either changes", async () => {
     let detail: TicketDetail = { ...BASE, cost: { spent_usd: "0.010000", limit_usd: "2.000000" } };
     const fetchMock = stubApi(OWNER, (url) => (url.pathname === "/api/tickets/4" ? json(detail) : undefined));
     renderRoute("/tickets/4");
@@ -164,17 +167,27 @@ describe("the ticket page, live", () => {
       fetchMock.mock.calls.filter(([input]) => input === "/api/tickets/4").length;
     expect(detailFetches()).toBe(1);
 
+    const unchanged = {
+      state: "triaging",
+      queued_for: null,
+      state_label: "Triaging",
+      updated_at: BASE.updated_at,
+      cost: { spent_usd: "0.010000", limit_usd: "2.000000" },
+    };
     act(() => {
-      FakeEventSource.open().emit("ticket", {
-        state: "triaging",
-        queued_for: null,
-        state_label: "Triaging",
-        updated_at: BASE.updated_at,
-        cost: { spent_usd: "0.250000", limit_usd: "2.000000" },
-      });
+      FakeEventSource.open().emit("ticket", unchanged); // as sent when a stream opens
+    });
+    await screen.findByText("Spent US$0.01 of US$2.00");
+    expect(detailFetches()).toBe(1); // nothing changed: nothing more to fetch
+
+    detail = { ...detail, cost: { spent_usd: "0.250000", limit_usd: "2.000000" } };
+    act(() => {
+      FakeEventSource.open().emit("ticket", { ...unchanged, cost: detail.cost });
     });
     expect(await screen.findByText("Spent US$0.25 of US$2.00")).toBeInTheDocument();
-    expect(detailFetches()).toBe(1); // same state: nothing more to fetch
+    await waitFor(() => {
+      expect(detailFetches()).toBe(2); // more spend: fetch the cost per stage
+    });
 
     const queued = {
       state: "queued",
@@ -189,7 +202,7 @@ describe("the ticket page, live", () => {
     });
     expect(await screen.findByText("Queued, to specify")).toBeInTheDocument();
     await waitFor(() => {
-      expect(detailFetches()).toBe(2);
+      expect(detailFetches()).toBe(3);
     });
     expect(await screen.findByText("A clear bug with steps.")).toBeInTheDocument(); // from the refetch
   });

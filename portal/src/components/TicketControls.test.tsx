@@ -25,6 +25,9 @@ const TICKET: TicketDetail = {
   requester: { name: "Rita Requester", email: "rita@example.com" },
   cost: { spent_usd: "2.000000", limit_usd: "2.000000" },
   screenshot_ids: [],
+  stages: [],
+  acceptance_test: null,
+  needs_owner_evidence: null,
 };
 
 const BUG: RequestType = {
