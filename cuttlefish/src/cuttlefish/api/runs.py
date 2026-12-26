@@ -15,7 +15,13 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cuttlefish.db.models import AcceptanceTest, ModelCall, Ticket, TicketTransition
+from cuttlefish.db.models import (
+    AcceptanceTest,
+    ModelCall,
+    Ticket,
+    TicketTransition,
+    TimelineEvent,
+)
 from cuttlefish.lifecycle.states import State
 from cuttlefish.lifecycle.transitions import LABELS
 
@@ -133,17 +139,16 @@ async def acceptance_test(db: AsyncSession, ticket_id: int) -> AcceptanceTestOut
 
 
 async def needs_owner_evidence(db: AsyncSession, ticket: Ticket) -> str | None:
-    """While a ticket needs the owner, the evidence its move gave (7.4a): the blocking
-    test, or the schema or configuration change needed. The worker records it as that
-    move's reason."""
+    """While a ticket needs the owner, the evidence its Implement run gave (7.4a): the
+    blocking test, or the schema or configuration change needed. The worker records it
+    in an owner-only `needs_owner` event, written with the move; the move's own reason is
+    the requester's plain sentence. Its `data` holds the evidence's kind, path and
+    detail."""
     if ticket.state is not State.NEEDS_OWNER:
         return None
     return await db.scalar(
-        select(TicketTransition.reason)
-        .where(
-            TicketTransition.ticket_id == ticket.id,
-            TicketTransition.to_state == State.NEEDS_OWNER,
-        )
-        .order_by(TicketTransition.id.desc())
+        select(TimelineEvent.message)
+        .where(TimelineEvent.ticket_id == ticket.id, TimelineEvent.kind == "needs_owner")
+        .order_by(TimelineEvent.id.desc())
         .limit(1)
     )

@@ -10,7 +10,9 @@ sandbox, the database sessions. The worker builds it for each run (and again on
 resume) and passes it to `astream(..., context=...)`.
 
 **Outcome**: a run ends with exactly one. The worker turns it into a lifecycle
-transition; nothing here writes ticket state (ADR-0004).
+transition; nothing here writes ticket state (ADR-0004). Its `summary` is technical,
+for the owner: when a run ends as *Needs owner* or *Failed*, the requester gets a plain
+reason instead, and the summary goes into an owner-only event.
 """
 
 import operator
@@ -61,6 +63,9 @@ class Outcome(TypedDict):
     summary: str  # readable, for the timeline and the transition's reason
     test: NotRequired[AcceptanceTestRun]  # test_fails_on_original
     evidence: NotRequired[dict[str, Any]]  # needs_owner: kind, path, detail
+    # The facts behind a failure, for the owner only (never shown to the requester):
+    # failed checks, spend, the model's stop reason. JSON-serialisable.
+    detail: NotRequired[dict[str, Any]]
 
 
 class StageState(TypedDict):

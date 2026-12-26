@@ -133,6 +133,24 @@ async def test_a_report_triaged_as_vague_stops_at_needs_more_info(
     assert result.trace_ids == []  # no tracer provider given
 
 
+async def test_a_failed_ticket_prints_the_owners_detail(
+    settings: Any, report_file: Path, app_repo: Path, backend: FakeBackend
+) -> None:
+    refusal = {
+        "content": [{"type": "text", "text": "I can't help with that."}],
+        "stop_reason": "refusal",
+        "stop_details": {"type": "refusal", "category": "cyber", "explanation": None},
+    }
+    stages = {"triage": FIXED["triage"], "specify": [refusal]}
+    result = await run_report(
+        settings(stages), read_report(report_file), source=str(app_repo), commit="main",
+        backend=backend,
+    )  # fmt: skip
+    # The requester reads a plain sentence; the command shows what the owner reads.
+    assert result.state is State.FAILED
+    assert result.reason == "Stopped: the model declined to continue (cyber)."
+
+
 async def test_a_failed_triage_ends_the_run(
     settings: Any, report_file: Path, app_repo: Path, backend: FakeBackend
 ) -> None:

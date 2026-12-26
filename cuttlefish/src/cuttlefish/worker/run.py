@@ -52,6 +52,12 @@ __all__ = ["RunError", "RunResult", "app", "main", "read_report", "run_report"]
 # While a ticket is in one of these, the worker still has work to do on it.
 WORKING = frozenset({State.RECEIVED, State.TRIAGING, State.QUEUED, *AGENT_STATES})
 REQUEST_TYPE = "bug"  # the only request type in v1
+# The owner-only event that explains each state better than the move's reason.
+_OWNER_DETAIL = {
+    State.TRIAGING: "triage_failed",
+    State.NEEDS_OWNER: "needs_owner",
+    State.FAILED: "stage_failed",
+}
 
 
 class RunError(Exception):
@@ -216,13 +222,14 @@ async def _result(
             .order_by(TicketTransition.id.desc())
             .limit(1)
         )
-        if ticket.state is State.TRIAGING:
+        # Print what the owner would read: the technical detail where the requester
+        # gets a plain sentence (worker.agent), or why triage failed.
+        detail_kind = _OWNER_DETAIL.get(ticket.state)
+        if detail_kind is not None:
             reason = (
                 await session.scalar(
                     select(TimelineEvent.message)
-                    .where(
-                        TimelineEvent.ticket_id == ticket_id, TimelineEvent.kind == "triage_failed"
-                    )
+                    .where(TimelineEvent.ticket_id == ticket_id, TimelineEvent.kind == detail_kind)
                     .order_by(TimelineEvent.id.desc())
                     .limit(1)
                 )
