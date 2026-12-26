@@ -51,6 +51,24 @@ export interface TimelineEntry {
 /** What the viewer may do to a ticket now, as the API's lifecycle rules decide (7.2, 7.9). */
 export type Action = "cancel" | "retry" | "send_back" | "override_triage" | "resubmit";
 
+/** Time spent in one stage (7.8). The current stage counts on from `running_since`. */
+export interface StageTime {
+  state: string;
+  label: string;
+  seconds: number;
+  running_since: string | null;
+  cost_usd: string | null; // owner only, and only for stages that call the model
+}
+
+export interface AcceptanceTest {
+  version: number;
+  path: string;
+  content: string;
+  failed_on_original: boolean;
+  frozen: boolean;
+  created_at: string;
+}
+
 export interface TicketDetail {
   id: number;
   request_type: string;
@@ -65,10 +83,13 @@ export interface TicketDetail {
   fields: { name: string; label: string; value: string }[];
   timeline: TimelineEntry[];
   actions: Action[];
+  stages: StageTime[];
   // Owner only; null for requesters.
   requester: { name: string; email: string } | null;
   cost: { spent_usd: string; limit_usd: string } | null;
   screenshot_ids: number[] | null;
+  acceptance_test: AcceptanceTest | null;
+  needs_owner_evidence: string | null; // while the ticket waits on the owner (7.4a)
 }
 
 /** The `ticket` event on a ticket's live stream: its state and, for the owner, its cost. */

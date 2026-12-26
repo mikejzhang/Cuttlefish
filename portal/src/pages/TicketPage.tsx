@@ -3,10 +3,13 @@ import { Link, useParams } from "react-router";
 
 import { api, ApiError, type TicketDetail } from "../api";
 import { ResubmitForm } from "../components/ResubmitForm";
+import { AcceptanceTestPanel, EvidencePanel, StageTimes } from "../components/RunDetails";
 import { TicketControls } from "../components/TicketControls";
 import { Timeline } from "../components/Timeline";
 import { formatDateTime, formatUsd } from "../format";
 import { ticketKey, useTicketEvents } from "../live";
+import { useIsOwner } from "../me";
+import { explainState } from "../states";
 import { NotFound } from "./NotFound";
 
 /** A ticket: its report, status and timeline, kept up to date live. The owner's view adds
@@ -19,6 +22,7 @@ export function TicketPage() {
     enabled: Number.isInteger(id),
   });
   useTicketEvents(id, ticket.isSuccess);
+  const isOwner = useIsOwner();
 
   if (!Number.isInteger(id)) return <NotFound />;
   if (ticket.isPending) return <p>Loading…</p>;
@@ -38,6 +42,7 @@ export function TicketPage() {
         <span className="muted">Filed {formatDateTime(data.created_at)}</span>
         {data.mine && <span className="tag">Yours</span>}
       </p>
+      {!isOwner && <StateExplanation ticket={data} />}
       {data.triage_reason && <p className="triage-reason">{data.triage_reason}</p>}
       {data.state === "duplicate" && data.duplicate_of_id !== null && (
         <p>
@@ -46,8 +51,11 @@ export function TicketPage() {
       )}
 
       <OwnerPanel ticket={data} />
+      <EvidencePanel evidence={data.needs_owner_evidence} />
       <TicketControls ticket={data} />
       {data.actions.includes("resubmit") && <ResubmitForm ticket={data} />}
+      <StageTimes stages={data.stages} />
+      <AcceptanceTestPanel test={data.acceptance_test} />
 
       <section>
         <h2>Report</h2>
@@ -96,4 +104,10 @@ function OwnerPanel({ ticket }: { ticket: TicketDetail }) {
       ))}
     </section>
   );
+}
+
+/** Where the ticket stands, in plain words, for the person who reported it (3.9). */
+function StateExplanation({ ticket }: { ticket: TicketDetail }) {
+  const text = explainState(ticket.state, ticket.actions.includes("resubmit"));
+  return text ? <p className="explanation">{text}</p> : null;
 }

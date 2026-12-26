@@ -4,8 +4,8 @@
 // - `timeline` events are merged into the cached timeline by id. The server may send an
 //   event the page already has (see cuttlefish/src/cuttlefish/api/routes/events.py), so
 //   merging ignores ids it has.
-// - `ticket` events update the state and running cost. When the state changes, the
-//   ticket is fetched again for what the stream doesn't carry, such as the triage reason.
+// - `ticket` events update the state and running cost. When either changes, the ticket
+//   is fetched again for what the stream doesn't carry, such as the time per stage.
 // EventSource reconnects by itself and sends the last id it saw, so nothing is missed.
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -43,9 +43,14 @@ export function useTicketEvents(id: number, loaded: boolean) {
     });
     source.addEventListener("ticket", (event) => {
       const status = JSON.parse((event as MessageEvent<string>).data) as TicketStatus;
-      const before = queryClient.getQueryData<TicketDetail>(key)?.state;
+      const before = queryClient.getQueryData<TicketDetail>(key);
       update((ticket) => ({ ...ticket, ...status }));
-      if (before !== undefined && before !== status.state) {
+      // A new state or more spend changes what the stream doesn't carry: the triage
+      // reason, the time and cost per stage, the acceptance test.
+      const changed =
+        before !== undefined &&
+        (before.state !== status.state || before.cost?.spent_usd !== status.cost?.spent_usd);
+      if (changed) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
     });

@@ -20,6 +20,13 @@ from starlette.datastructures import UploadFile
 
 from cuttlefish.api.actions import Action, allowed_actions
 from cuttlefish.api.deps import CurrentUser, DbSession, Owner, ServicesDep
+from cuttlefish.api.runs import (
+    AcceptanceTestOut,
+    StageTime,
+    acceptance_test,
+    needs_owner_evidence,
+    stage_times,
+)
 from cuttlefish.db.models import (
     ModelCall,
     Screenshot,
@@ -117,10 +124,13 @@ class TicketDetail(BaseModel):
     fields: list[FieldValue]
     timeline: list[TimelineEntry]
     actions: list[Action]  # what this viewer may do now (7.2, 7.9)
+    stages: list[StageTime]  # time in each stage; its cost for the owner only (7.8)
     # Owner only; None for requesters.
     requester: Requester | None
     cost: Cost | None
     screenshot_ids: list[int] | None
+    acceptance_test: AcceptanceTestOut | None
+    needs_owner_evidence: str | None  # while in *Needs owner* (7.4a)
 
 
 def state_label(state: State, queued_for: Stage | None) -> str:
@@ -289,8 +299,10 @@ async def get_ticket(
     events = visible_events(ticket.id, is_owner=is_owner).order_by(TimelineEvent.id)
     timeline = [timeline_entry(event, is_owner=is_owner) for event in await db.scalars(events)]
 
-    requester = cost = screenshot_ids = None
+    requester = cost = screenshot_ids = test = evidence = None
     if is_owner:
+        test = await acceptance_test(db, ticket.id)
+        evidence = await needs_owner_evidence(db, ticket)
         requester = await _requester(db, ticket)
         cost = await ticket_cost(db, ticket)
         screenshot_ids = list(
@@ -315,9 +327,12 @@ async def get_ticket(
         fields=_field_values(services.request_types.get(ticket.request_type), ticket.intake),
         timeline=timeline,
         actions=await allowed_actions(db, ticket, user),
+        stages=await stage_times(db, ticket, is_owner=is_owner),
         requester=requester,
         cost=cost,
         screenshot_ids=screenshot_ids,
+        acceptance_test=test,
+        needs_owner_evidence=evidence,
     )
 
 
