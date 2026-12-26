@@ -45,7 +45,7 @@ const EXPLANATIONS: Record<string, string> = {
   implementing: "Cuttlefish is changing the app to fix the problem.",
   verifying: "Cuttlefish is checking its fix: your problem must be gone and nothing else broken.",
   re_verifying: "Cuttlefish is checking the fix again against the latest version of the app.",
-  preview_ready: "A fixed copy of the app is ready to try.",
+  preview_ready: "Cuttlefish has a fix that passed every check. The app's developer will review it.",
   approved: "The fix was approved and handed to the app's developer to merge.",
   merged: "The fix is now part of the app.",
   not_merged: "The app's developer decided not to use this fix.",
