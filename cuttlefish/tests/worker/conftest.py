@@ -84,6 +84,7 @@ def make_deps(
 # --- Traces ------------------------------------------------------------------------------
 
 _EXPORTER = InMemorySpanExporter()
+_WATCHED: set[int] = set()  # the providers the exporter was added to
 
 
 @pytest.fixture
@@ -91,12 +92,15 @@ def spans() -> InMemorySpanExporter:
     """Every span the code under test finishes, through the process's global tracer.
 
     The worker and the harness use `get_tracer()`, the global provider, which can only
-    be set once per process: the first test to ask installs one with an in-memory
-    exporter, and each test starts with it empty.
+    be set once per process: the first test to ask installs one, and the in-memory
+    exporter is added to whichever provider is global. Each test starts with it empty.
     """
-    if not isinstance(trace.get_tracer_provider(), TracerProvider):
+    provider = trace.get_tracer_provider()
+    if not isinstance(provider, TracerProvider):
         provider = TracerProvider()
-        provider.add_span_processor(SimpleSpanProcessor(_EXPORTER))
         trace.set_tracer_provider(provider)
+    if id(provider) not in _WATCHED:
+        provider.add_span_processor(SimpleSpanProcessor(_EXPORTER))
+        _WATCHED.add(id(provider))
     _EXPORTER.clear()
     return _EXPORTER
