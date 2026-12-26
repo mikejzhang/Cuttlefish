@@ -4,20 +4,19 @@ import { Link, useParams } from "react-router";
 import { api, ApiError, type TicketDetail } from "../api";
 import { Timeline } from "../components/Timeline";
 import { formatDateTime, formatUsd } from "../format";
+import { ticketKey, useTicketEvents } from "../live";
 import { NotFound } from "./NotFound";
 
-// Polled until live updates over server-sent events arrive in milestone 3.
-const REFRESH_MS = 5_000;
-
-/** A ticket: its report, status and timeline. The owner's view adds cost, requester and images. */
+/** A ticket: its report, status and timeline, kept up to date live. The owner's view adds
+ * cost, requester and images. */
 export function TicketPage() {
   const id = Number(useParams().id);
   const ticket = useQuery({
-    queryKey: ["tickets", "detail", id],
+    queryKey: ticketKey(id),
     queryFn: () => api.ticket(id),
     enabled: Number.isInteger(id),
-    refetchInterval: REFRESH_MS,
   });
+  useTicketEvents(id, ticket.isSuccess);
 
   if (!Number.isInteger(id)) return <NotFound />;
   if (ticket.isPending) return <p>Loading…</p>;

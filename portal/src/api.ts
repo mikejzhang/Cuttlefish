@@ -67,6 +67,15 @@ export interface TicketDetail {
   screenshot_ids: number[] | null;
 }
 
+/** The `ticket` event on a ticket's live stream: its state and, for the owner, its cost. */
+export interface TicketStatus {
+  state: string;
+  queued_for: string | null;
+  state_label: string;
+  updated_at: string;
+  cost: TicketDetail["cost"];
+}
+
 export interface FieldError {
   field: string;
   message: string;
@@ -154,6 +163,9 @@ export const api = {
       throw errors ? new SubmissionError(errors) : error;
     }
   },
+
+  /** The ticket's live stream (server-sent events), starting after the given event. */
+  ticketEventsUrl: (id: number, after: number) => `/api/tickets/${id}/events?after=${after}`,
 
   screenshotUrl: (ticketId: number, screenshotId: number) =>
     `/api/tickets/${ticketId}/screenshots/${screenshotId}`,

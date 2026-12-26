@@ -13,7 +13,8 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from starlette.datastructures import UploadFile
 
@@ -125,6 +126,37 @@ def state_label(state: State, queued_for: Stage | None) -> str:
     if state is State.QUEUED and queued_for is not None:
         return f"Queued, to {STAGE_LABELS[queued_for]}"
     return LABELS[state]
+
+
+def visible_events(ticket_id: int, *, is_owner: bool) -> Select[TimelineEvent]:
+    """The ticket's timeline events the viewer may see: all for the owner, requester
+    events for everyone else (7.8). Used by the ticket page and its live stream alike."""
+    query = select(TimelineEvent).where(TimelineEvent.ticket_id == ticket_id)
+    if not is_owner:
+        query = query.where(TimelineEvent.visibility == Visibility.REQUESTER)
+    return query
+
+
+def timeline_entry(event: TimelineEvent, *, is_owner: bool) -> TimelineEntry:
+    """An event as the viewer sees it: only the owner sees its data."""
+    return TimelineEntry(
+        id=event.id,
+        kind=event.kind,
+        message=event.message,
+        visibility=event.visibility,
+        created_at=event.created_at,
+        data=event.data if is_owner else None,
+    )
+
+
+async def ticket_cost(db: AsyncSession, ticket: Ticket) -> Cost:
+    """The ticket's spend so far, the sum of its model calls (section 8), and its limit."""
+    spent = await db.scalar(
+        select(func.coalesce(func.sum(ModelCall.cost_usd), 0)).where(
+            ModelCall.ticket_id == ticket.id
+        )
+    )
+    return Cost(spent_usd=Decimal(spent or 0), limit_usd=ticket.spend_limit_usd)
 
 
 @router.post(
@@ -252,30 +284,13 @@ async def get_ticket(
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No ticket {ticket_id}")
     is_owner = user.role is UserRole.OWNER
 
-    events = select(TimelineEvent).where(TimelineEvent.ticket_id == ticket.id)
-    if not is_owner:
-        events = events.where(TimelineEvent.visibility == Visibility.REQUESTER)
-    timeline = [
-        TimelineEntry(
-            id=event.id,
-            kind=event.kind,
-            message=event.message,
-            visibility=event.visibility,
-            created_at=event.created_at,
-            data=event.data if is_owner else None,
-        )
-        for event in await db.scalars(events.order_by(TimelineEvent.id))
-    ]
+    events = visible_events(ticket.id, is_owner=is_owner).order_by(TimelineEvent.id)
+    timeline = [timeline_entry(event, is_owner=is_owner) for event in await db.scalars(events)]
 
     requester = cost = screenshot_ids = None
     if is_owner:
         requester = await _requester(db, ticket)
-        spent = await db.scalar(
-            select(func.coalesce(func.sum(ModelCall.cost_usd), 0)).where(
-                ModelCall.ticket_id == ticket.id
-            )
-        )
-        cost = Cost(spent_usd=Decimal(spent or 0), limit_usd=ticket.spend_limit_usd)
+        cost = await ticket_cost(db, ticket)
         screenshot_ids = list(
             await db.scalars(
                 select(Screenshot.id)
