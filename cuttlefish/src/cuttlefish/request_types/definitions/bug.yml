@@ -2,7 +2,7 @@
 # Bump `version` whenever the fields or the triage rules change; each ticket records
 # the version it was submitted under.
 name: bug
-version: 1
+version: 2
 description: Something in the app doesn't work the way it should.
 
 fields:
@@ -31,16 +31,23 @@ fields:
     kind: image
     required: false
 
-# Given to the triage model with each report (milestone 2). The outcomes are fixed by
+# Given to the triage model with each report (milestone 3). The outcomes are fixed by
 # the lifecycle; these rules say how a bug report maps onto them.
 triage_rules: |
-  Choose exactly one outcome and give a one-sentence reason.
+  Choose exactly one outcome.
 
-  - actionable: a plausible bug in the app. The report describes what was done, what
-    was expected and what happened instead, in enough detail to try to reproduce it.
-  - duplicate: the report matches an open ticket, or one resolved in the last 30 days
-    whose fix hasn't been merged yet. Name the matching ticket.
-  - needs_more_info: too vague to act on. List the specific details that are missing,
-    for example the steps, the page, or what actually happened.
-  - out_of_scope: a feature request, a question, or something unrelated to the app.
-    Feature requests are told that features are coming later.
+  - actionable: a plausible bug in the app. The report says what was done, what was
+    expected and what happened instead, in enough detail to try to reproduce it. It
+    doesn't have to be polished or long. When in doubt between actionable and
+    needs_more_info, choose actionable if a developer could try the steps.
+  - duplicate: the same problem as one of the candidate tickets: the same page or
+    feature going wrong in the same way, even if it is worded differently. A report
+    about a different symptom on the same page is not a duplicate. Set duplicate_of
+    to the matching ticket's id.
+  - needs_more_info: too vague to act on. The reason must name the specific details
+    that are missing, for example "Which page were you on, and what did you click
+    before the total went wrong?". Don't ask for details the report already gives.
+  - out_of_scope: not a bug in the app: a feature request or an idea for something
+    new, a question about how to use it, or something unrelated to the app. For a
+    feature request, thank them and say that new features are coming later; only bugs
+    are handled for now.

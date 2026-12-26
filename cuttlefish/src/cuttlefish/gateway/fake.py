@@ -19,7 +19,8 @@ right reply, just as a real model would see the same conversation again.
 
 Token counts default to an estimate from the text's length. Tool-use IDs default to
 `toolu_<stage>_<turn>_<index>`. The stop reason is `tool_use` when the reply calls a
-tool and `end_turn` otherwise, unless the script says.
+tool and `end_turn` otherwise, unless the script says (with `stop_details` for a
+refusal). Each call's request, effort and cache flag included, is kept in `calls`.
 """
 
 import asyncio
@@ -37,7 +38,14 @@ from cuttlefish.gateway.clients import ModelCallSpec
 
 __all__ = ["FakeModel", "FakeReply", "FakeScriptExhausted", "FakeUsage"]
 
-type StopReason = Literal["end_turn", "max_tokens", "stop_sequence", "tool_use", "refusal"]
+type StopReason = Literal[
+    "end_turn",
+    "max_tokens",
+    "stop_sequence",
+    "tool_use",
+    "refusal",
+    "model_context_window_exceeded",
+]
 
 
 class FakeUsage(BaseModel):
@@ -54,6 +62,8 @@ class FakeReply(BaseModel):
 
     content: tuple[dict[str, Any], ...] = Field(min_length=1)
     stop_reason: StopReason | None = None
+    # For a refusal: {type: refusal, category: cyber, explanation: ...}
+    stop_details: dict[str, Any] | None = None
     usage: FakeUsage = FakeUsage()
     delay_s: float = 0
 
@@ -115,6 +125,7 @@ class FakeModel:
                 "content": content,
                 "stop_reason": reply.stop_reason or ("tool_use" if calls_tool else "end_turn"),
                 "stop_sequence": None,
+                "stop_details": reply.stop_details,
                 "usage": {
                     "input_tokens": usage.input_tokens
                     if usage.input_tokens is not None

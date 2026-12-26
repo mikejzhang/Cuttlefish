@@ -1,6 +1,10 @@
-# Local Postgres for development and tests.
+# Local Postgres for development and tests, and Jaeger for viewing traces.
 #
 #   docker compose -f deploy/compose.dev.yml up -d
+#
+# Jaeger keeps traces in memory, so they are gone when it restarts. Send a process's
+# traces to it with OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 and open
+# http://localhost:16686. Worktrees share it, as they share Postgres.
 #
 # Worktrees running side by side share this one server, each with its own database
 # name in CUTTLEFISH_DATABASE_URL (for example .../cuttlefish_harness). Tests create
@@ -27,6 +31,13 @@ services:
       interval: 2s
       timeout: 5s
       retries: 15
+
+  jaeger:
+    # All-in-one: receives OTLP and serves the web UI (ARCHITECTURE.md 9, ADR-0007).
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:${CUTTLEFISH_JAEGER_UI_PORT:-16686}:16686"   # web UI
+      - "127.0.0.1:${CUTTLEFISH_OTLP_PORT:-4318}:4318"          # OTLP over HTTP
 
 volumes:
   postgres-data:

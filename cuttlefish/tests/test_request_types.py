@@ -35,7 +35,7 @@ triage_rules: |
 
 def test_bug_type_loads_with_the_spec_fields() -> None:
     bug = load_request_types()["bug"]
-    assert bug.version == 1
+    assert bug.version == 2
     assert [(f.label, f.required) for f in bug.fields] == [
         ("Title", True),
         ("Steps to reproduce", True),

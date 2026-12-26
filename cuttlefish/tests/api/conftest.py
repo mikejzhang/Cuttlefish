@@ -59,7 +59,11 @@ async def client(
     clock: Clock,
 ) -> AsyncIterator[AsyncClient]:
     app = create_app(settings, sessions=session_factory, redactor=redactor, clock=clock)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
+    # httpx doesn't run the lifespan, which starts the live-update listener.
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client,
+    ):
         yield client
 
 

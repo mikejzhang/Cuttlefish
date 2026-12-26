@@ -48,6 +48,9 @@ export interface TimelineEntry {
   data: Record<string, unknown> | null;
 }
 
+/** What the viewer may do to a ticket now, as the API's lifecycle rules decide (7.2, 7.9). */
+export type Action = "cancel" | "retry" | "send_back" | "override_triage" | "resubmit";
+
 export interface TicketDetail {
   id: number;
   request_type: string;
@@ -61,10 +64,30 @@ export interface TicketDetail {
   mine: boolean;
   fields: { name: string; label: string; value: string }[];
   timeline: TimelineEntry[];
+  actions: Action[];
   // Owner only; null for requesters.
   requester: { name: string; email: string } | null;
   cost: { spent_usd: string; limit_usd: string } | null;
   screenshot_ids: number[] | null;
+}
+
+/** The `ticket` event on a ticket's live stream: its state and, for the owner, its cost. */
+export interface TicketStatus {
+  state: string;
+  queued_for: string | null;
+  state_label: string;
+  updated_at: string;
+  cost: TicketDetail["cost"];
+}
+
+export interface Pipeline {
+  paused: boolean;
+}
+
+/** A ticket after an action: the page refetches it for the rest. */
+export interface Done {
+  id: number;
+  state: string;
 }
 
 export interface FieldError {
@@ -106,6 +129,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Send JSON, as every control does: a cross-site page can't send it without the API's
+ * permission, which it never gives. */
+function sendJson<T>(path: string, method: "POST" | "PUT", body: unknown): Promise<T> {
+  return request<T>(path, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+}
+
+async function submitForm<T>(path: string, form: FormData): Promise<T> {
+  try {
+    return await request<T>(path, { method: "POST", body: form });
+  } catch (error) {
+    const errors = error instanceof ApiError && error.status === 422 ? fieldErrors(error.body) : null;
+    throw errors ? new SubmissionError(errors) : error;
+  }
+}
+
 function errorMessage(status: number, body: unknown): string {
   if (isRecord(body) && typeof body.detail === "string") return body.detail;
   return `The server answered ${status}`;
@@ -143,17 +181,22 @@ export const api = {
 
   ticket: (id: number) => request<TicketDetail>(`/api/tickets/${id}`),
 
-  fileReport: async (type: string, form: FormData): Promise<{ id: number }> => {
-    try {
-      return await request<{ id: number }>(`/api/tickets?type=${encodeURIComponent(type)}`, {
-        method: "POST",
-        body: form,
-      });
-    } catch (error) {
-      const errors = error instanceof ApiError && error.status === 422 ? fieldErrors(error.body) : null;
-      throw errors ? new SubmissionError(errors) : error;
-    }
-  },
+  fileReport: (type: string, form: FormData) =>
+    submitForm<{ id: number }>(`/api/tickets?type=${encodeURIComponent(type)}`, form),
+
+  pipeline: () => request<Pipeline>("/api/pipeline"),
+  setPaused: (paused: boolean) => sendJson<Pipeline>("/api/pipeline", "PUT", { paused }),
+
+  cancel: (id: number, reason: string) => sendJson<Done>(`/api/tickets/${id}/cancel`, "POST", { reason }),
+  retry: (id: number, body: { note?: string; spend_limit_usd?: string }) =>
+    sendJson<Done>(`/api/tickets/${id}/retry`, "POST", body),
+  sendBack: (id: number, note: string) => sendJson<Done>(`/api/tickets/${id}/send-back`, "POST", { note }),
+  overrideTriage: (id: number, reason: string) =>
+    sendJson<Done>(`/api/tickets/${id}/override-triage`, "POST", { reason }),
+  resubmit: (id: number, form: FormData) => submitForm<Done>(`/api/tickets/${id}/resubmit`, form),
+
+  /** The ticket's live stream (server-sent events), starting after the given event. */
+  ticketEventsUrl: (id: number, after: number) => `/api/tickets/${id}/events?after=${after}`,
 
   screenshotUrl: (ticketId: number, screenshotId: number) =>
     `/api/tickets/${ticketId}/screenshots/${screenshotId}`,

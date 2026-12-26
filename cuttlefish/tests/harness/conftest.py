@@ -18,7 +18,7 @@ from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.db.base import LANGGRAPH_TABLES
-from cuttlefish.gateway import ModelGateway
+from cuttlefish.gateway import Effort, ModelGateway
 from cuttlefish.gateway.fake import FakeModel, FakeReply, FakeUsage
 from cuttlefish.harness.checkpoints import libpq_url, open_checkpointer
 from cuttlefish.harness.stage import StageContext, StageState
@@ -121,11 +121,18 @@ async def ticket_id(session_factory: async_sessionmaker[AsyncSession]) -> int:
 
 
 @pytest.fixture
+def fake_models() -> list[FakeModel]:
+    """Every fake model `contexts` made in the test, for checking the calls it got."""
+    return []
+
+
+@pytest.fixture
 def contexts(
     session_factory: async_sessionmaker[AsyncSession],
     backend: FakeBackend,
     working_copy: WorkingCopy,
     ticket_id: int,
+    fake_models: list[FakeModel],
 ) -> Contexts:
     """Build a stage's context over a fake model with the given replies."""
 
@@ -138,9 +145,11 @@ def contexts(
         turn_limit: int = 10,
         specify_try_limit: int = 3,
         attempt_limit: int = 3,
+        effort: Effort | None = None,
     ) -> AsyncGenerator[StageContext]:
         stage = "specify" if policy is WritePolicy.SPECIFY else "implement"
         fake = FakeModel(MODEL, {stage: replies})
+        fake_models.append(fake)
         gateway = ModelGateway(fake, MODEL, session_factory, max_output_tokens=1000)
         async with backend.start_sandbox(working_copy, policy) as sandbox:
             yield StageContext(
@@ -156,6 +165,7 @@ def contexts(
                 specify_try_limit=specify_try_limit,
                 attempt_limit=attempt_limit,
                 frozen_test=frozen_test,
+                effort=effort,
             )
 
     return make

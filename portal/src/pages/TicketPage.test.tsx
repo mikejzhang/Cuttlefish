@@ -1,7 +1,8 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { TicketDetail } from "../api";
+import type { TicketDetail, TimelineEntry } from "../api";
+import { FakeEventSource } from "../test/eventSource";
 import { json, OWNER, renderRoute, REQUESTER, stubApi } from "../test/render";
 
 const BASE: TicketDetail = {
@@ -37,6 +38,7 @@ const BASE: TicketDetail = {
       data: null,
     },
   ],
+  actions: [],
   requester: null,
   cost: null,
   screenshot_ids: null,
@@ -105,5 +107,123 @@ describe("the ticket page", () => {
     stubApi(REQUESTER);
     renderRoute("/tickets/404");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+});
+
+const NEW_EVENT: TimelineEntry = {
+  id: 7,
+  kind: "agent_message",
+  message: "Writing a failing test",
+  visibility: "requester",
+  created_at: "2026-11-28T10:02:00Z",
+  data: null,
+};
+
+describe("the ticket page, live", () => {
+  it("follows the ticket's stream from the newest event it has", async () => {
+    stubApi(REQUESTER, serve(BASE));
+    renderRoute("/tickets/4");
+    await screen.findByRole("heading", { name: "Due date lost" });
+
+    await waitFor(() => {
+      expect(FakeEventSource.open().url).toBe("/api/tickets/4/events?after=2");
+    });
+  });
+
+  it("adds new timeline events as they arrive, once each", async () => {
+    stubApi(REQUESTER, serve(BASE));
+    renderRoute("/tickets/4");
+    await screen.findByRole("heading", { name: "Due date lost" });
+    await waitFor(() => {
+      FakeEventSource.open();
+    });
+    const stream = FakeEventSource.open();
+
+    act(() => {
+      stream.emit("timeline", NEW_EVENT, NEW_EVENT.id);
+      stream.emit("timeline", NEW_EVENT, NEW_EVENT.id); // a repeat, after a reconnect
+      stream.emit("timeline", BASE.timeline[0], 1); // one the page loaded with
+    });
+
+    // Query updates reach the page on the next tick, so wait for them.
+    expect(await screen.findByText("Writing a failing test")).toBeInTheDocument();
+    const events = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(events).toHaveLength(3);
+    expect(within(events[2] as HTMLElement).getByText("Writing a failing test")).toBeInTheDocument();
+  });
+
+  it("updates the state and running cost, fetching the ticket again when the state changes", async () => {
+    let detail: TicketDetail = { ...BASE, cost: { spent_usd: "0.010000", limit_usd: "2.000000" } };
+    const fetchMock = stubApi(OWNER, (url) => (url.pathname === "/api/tickets/4" ? json(detail) : undefined));
+    renderRoute("/tickets/4");
+    await screen.findByText("Spent US$0.01 of US$2.00");
+    await waitFor(() => {
+      FakeEventSource.open();
+    });
+    const detailFetches = () =>
+      fetchMock.mock.calls.filter(([input]) => input === "/api/tickets/4").length;
+    expect(detailFetches()).toBe(1);
+
+    act(() => {
+      FakeEventSource.open().emit("ticket", {
+        state: "triaging",
+        queued_for: null,
+        state_label: "Triaging",
+        updated_at: BASE.updated_at,
+        cost: { spent_usd: "0.250000", limit_usd: "2.000000" },
+      });
+    });
+    expect(await screen.findByText("Spent US$0.25 of US$2.00")).toBeInTheDocument();
+    expect(detailFetches()).toBe(1); // same state: nothing more to fetch
+
+    const queued = {
+      state: "queued",
+      queued_for: "specify",
+      state_label: "Queued, to specify",
+      updated_at: "2026-11-28T10:03:00Z",
+      cost: { spent_usd: "0.250000", limit_usd: "2.000000" },
+    };
+    detail = { ...detail, ...queued, triage_reason: "A clear bug with steps." };
+    act(() => {
+      FakeEventSource.open().emit("ticket", queued);
+    });
+    expect(await screen.findByText("Queued, to specify")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(detailFetches()).toBe(2);
+    });
+    expect(await screen.findByText("A clear bug with steps.")).toBeInTheDocument(); // from the refetch
+  });
+
+  it("fetches the ticket again when the server refuses the stream", async () => {
+    let found = true;
+    stubApi(REQUESTER, (url) =>
+      url.pathname === "/api/tickets/4" ? (found ? json(BASE) : json({ detail: "No ticket 4" }, 404)) : undefined,
+    );
+    renderRoute("/tickets/4");
+    await screen.findByRole("heading", { name: "Due date lost" });
+    await waitFor(() => {
+      FakeEventSource.open();
+    });
+
+    found = false;
+    act(() => {
+      FakeEventSource.open().fail();
+    });
+
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+
+  it("closes the stream when the page is left", async () => {
+    stubApi(REQUESTER, serve(BASE));
+    const router = renderRoute("/tickets/4");
+    await screen.findByRole("heading", { name: "Due date lost" });
+    await waitFor(() => {
+      FakeEventSource.open();
+    });
+    const stream = FakeEventSource.open();
+
+    await act(() => router.navigate("/new"));
+
+    expect(stream.readyState).toBe(FakeEventSource.CLOSED);
   });
 });

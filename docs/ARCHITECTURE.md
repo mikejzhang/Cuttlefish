@@ -1,6 +1,6 @@
 # Cuttlefish: Architecture
 
-*Version 0.2, November 2026. Describes the v1 system in [SPEC.md](SPEC.md) v0.11.*
+*Version 0.2, November 2026. Describes the v1 system in [SPEC.md](SPEC.md) v0.12.*
 
 This document describes **what the system is**: its parts, how they connect, and the rules that hold it together. **Why** each major choice was made, and what else was considered, is recorded in the decision records in [`docs/adr/`](adr/README.md). Section numbers like "7.4" refer to the spec.
 
