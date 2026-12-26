@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.11, December 2026.*
+*Version 0.12, December 2026.*
 
 ## 1. Summary
 
@@ -124,6 +124,7 @@ Every ticket gets exactly one outcome:
 - The agent changes application code only. It never edits existing tests, CI configuration, secrets or Cuttlefish itself.
 - Every ticket's work happens in its own isolated environment. A failed or misbehaving attempt can't affect other tickets or the real app.
 - Each ticket has a **maximum number of attempts** and a **maximum spend**. When either is reached, it moves to *Failed*, with a summary of what was tried. The spend limit applies while the acceptance test is being written (7.3) too.
+- If the model can't carry on, because it declines the work or the conversation grows too long for it, the ticket also moves to *Failed*, saying why. This applies while the acceptance test is being written (7.3) too. The owner can retry it (7.9).
 - **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit (7.7).
 - **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing*, *Verifying* or *Re-verifying* (7.7) at once.
   - Whenever a ticket needs the agent, it enters *Queued*: after triage, after a rejection, when the owner sends a *Needs owner* ticket back or retries a *Failed* one, and after approval. If the agent is free, it's picked up at once.
@@ -230,8 +231,8 @@ Other exits:
   Triaging              → Duplicate | Needs more info | Out of scope
   Needs more info       → Triaging                        (requester resubmits, 7.2)
   Specifying            → Needs more info                 (no failing test within the attempt limit)
-                        → Failed                          (spend limit)
-  Implementing          → Failed                          (attempt or spend limit)
+                        → Failed                          (spend limit, or the model can't carry on)
+  Implementing          → Failed                          (attempt or spend limit, or the model can't carry on)
                         → Needs owner                     (with evidence)
   Verifying             → Failed                          (verify failed on the last attempt)
   Preview ready         → Queued → Implementing           (rejected: "fix is wrong")
