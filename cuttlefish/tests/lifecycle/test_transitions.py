@@ -26,7 +26,7 @@ async def test_create_ticket_starts_in_received_with_its_history(db_session: Asy
     await db_session.commit()
 
     assert ticket.state is State.RECEIVED
-    assert (ticket.request_type, ticket.request_type_version) == ("bug", 1)
+    assert (ticket.request_type, ticket.request_type_version) == ("bug", 2)
     assert ticket.intake["page_url"] == "/tasks/12"
     assert ticket.spend_limit_usd == Decimal("2")
     assert await history(db_session, ticket.id) == [(None, State.RECEIVED)]
