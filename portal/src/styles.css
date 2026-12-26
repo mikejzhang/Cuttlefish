@@ -104,3 +104,20 @@ table.tickets { width: 100%; border-collapse: collapse; background: var(--paper)
 .event-message { margin: 0.15rem 0 0; white-space: pre-wrap; }
 .event details { margin-top: 0.25rem; font-size: 0.85rem; }
 .event pre { overflow-x: auto; padding: 0.5rem; background: var(--paper); border: 1px solid var(--line); }
+
+.banner { margin: 0; padding: 0.6rem 1rem; text-align: center; background: var(--owner); border-bottom: 1px solid var(--line); }
+.who { display: flex; align-items: center; gap: 0.5rem; }
+button.secondary {
+  padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--paper); color: var(--ink); cursor: pointer;
+}
+button.secondary[aria-expanded="true"] { border-color: var(--accent); }
+.controls { margin-top: 1rem; display: grid; gap: 0.75rem; }
+.control-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.control-form { display: grid; gap: 0.75rem; max-width: 40rem; padding: 0.75rem 1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
+.field input[inputmode="decimal"] { max-width: 10rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.control-form button[type="submit"] {
+  justify-self: start; padding: 0.5rem 1rem; border: 0; border-radius: 6px;
+  background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer;
+}
+.control-form button[disabled] { opacity: 0.6; cursor: not-allowed; }

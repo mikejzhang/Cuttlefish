@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { api, SubmissionError, type FieldSpec } from "../api";
+import { api, SubmissionError } from "../api";
+import { Field } from "../components/Field";
 
 const REQUEST_TYPE = "bug"; // v1 accepts only bug reports (spec 7.1)
-const IMAGE_TYPES = "image/png,image/jpeg,image/webp";
 
 /**
  * The intake form, built from the request type's fields (spec 7.1). Any field can be
@@ -74,38 +74,5 @@ export function IntakeForm() {
         </button>
       </form>
     </>
-  );
-}
-
-function Field({ field, initial, error }: { field: FieldSpec; initial: string; error: string | undefined }) {
-  const id = `field-${field.name}`;
-  const errorId = `${id}-error`;
-  const shared = {
-    id,
-    name: field.name,
-    "aria-invalid": error ? true : undefined,
-    "aria-describedby": error ? errorId : undefined,
-  };
-
-  return (
-    <div className="field">
-      <label htmlFor={id}>
-        {field.label}
-        {!field.required && <span className="optional"> (optional)</span>}
-      </label>
-      {field.kind === "long_text" && <textarea {...shared} rows={4} defaultValue={initial} />}
-      {field.kind === "text" && <input {...shared} type="text" defaultValue={initial} />}
-      {field.kind === "image" && (
-        <>
-          <input {...shared} type="file" accept={IMAGE_TYPES} />
-          <p className="hint">Only the app's owner sees images. Avoid showing personal details.</p>
-        </>
-      )}
-      {error && (
-        <p id={errorId} className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

@@ -8,19 +8,41 @@ is behind them.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from anthropic import AsyncAnthropic, Omit, omit
-from anthropic.types import Message, MessageParam, OutputConfigParam, TextBlockParam, ToolParam
+from anthropic.types import (
+    CacheControlEphemeralParam,
+    Message,
+    MessageParam,
+    OutputConfigParam,
+    TextBlockParam,
+    ToolParam,
+)
 
 from cuttlefish.config import Settings
 
-__all__ = ["AnthropicClient", "ModelCallSpec", "ModelClient", "ModelRequest", "make_client"]
+__all__ = [
+    "AnthropicClient",
+    "Effort",
+    "ModelCallSpec",
+    "ModelClient",
+    "ModelRequest",
+    "make_client",
+]
+
+type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 @dataclass(frozen=True)
 class ModelRequest:
-    """What a caller asks the model. The gateway adds the model and the output limit."""
+    """What a caller asks the model. The gateway adds the model and the output limit.
+
+    Thinking isn't set: current models think adaptively by default, and Opus 5.5 can't
+    turn it off. Thinking tokens are output tokens, so `max_tokens` caps them and the
+    budget check's worst case already includes them. `effort` is how hard the model
+    thinks and works, the main trade between quality and cost.
+    """
 
     messages: Sequence[MessageParam]
     system: str | Sequence[TextBlockParam] | None = None
@@ -29,6 +51,11 @@ class ModelRequest:
     output_config: OutputConfigParam | None = None
     # Lower than the configured maximum, for calls that need little output.
     max_tokens: int | None = None
+    # Sent as `output_config.effort`; None leaves the model's default.
+    effort: Effort | None = None
+    # Cache the conversation up to its last message, so each turn of a loop reads the
+    # turns before it from the cache. Breakpoints marked in `system` are kept as well.
+    cache: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,7 +96,8 @@ class AnthropicClient:
             messages=request.messages,
             system=_system(request.system),
             tools=request.tools or omit,
-            output_config=request.output_config or omit,
+            output_config=_output_config(request),
+            cache_control=_cache_control(request),
         )
         return counted.input_tokens
 
@@ -81,8 +109,20 @@ class AnthropicClient:
             messages=request.messages,
             system=_system(request.system),
             tools=request.tools or omit,
-            output_config=request.output_config or omit,
+            output_config=_output_config(request),
+            cache_control=_cache_control(request),
         )
+
+
+def _output_config(request: ModelRequest) -> OutputConfigParam | Omit:
+    config: OutputConfigParam = {**(request.output_config or {})}
+    if request.effort is not None:
+        config["effort"] = request.effort
+    return config or omit
+
+
+def _cache_control(request: ModelRequest) -> CacheControlEphemeralParam | Omit:
+    return {"type": "ephemeral"} if request.cache else omit
 
 
 def _system(system: str | Sequence[TextBlockParam] | None) -> str | list[TextBlockParam] | Omit:

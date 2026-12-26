@@ -46,7 +46,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Lint | `uv run ruff check` |
 | Format | `uv run ruff format` |
 | Type check | `uv run pyright` |
-| Start local Postgres (from the repo root) | `docker compose -f deploy/compose.dev.yml up -d --wait` |
+| Start local Postgres and Jaeger (from the repo root) | `docker compose -f deploy/compose.dev.yml up -d --wait` |
 | Stop it (data is kept in a volume) | `docker compose -f deploy/compose.dev.yml down` |
 | Test (needs Postgres running; a new random order each run, seed printed at the top) | `uv run pytest` |
 | Test on several workers at once, as CI does | `uv run pytest -m "not docker" -n 4` |
@@ -56,6 +56,8 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Draft a migration from model changes (review it before committing) | `uv run alembic revision --autogenerate -m "Describe the change"` |
 | Run the API (needs `CUTTLEFISH_IDENTITY_KEY` and `CUTTLEFISH_SESSION_SECRET`; `CUTTLEFISH_COOKIE_SECURE=false` for local http) | `uv run cuttlefish-api`, on `CUTTLEFISH_API_HOST`:`CUTTLEFISH_API_PORT` (default `127.0.0.1:8000`) |
 | Run the worker (agent and triage loops; needs `CUTTLEFISH_TARGET_APP_SOURCE`, and `CUTTLEFISH_MODEL=fake:<path>` to run without the real model) | `uv run cuttlefish-worker` |
+| Run one report through triage, Specify and Implement, and print the outcome, spend and trace IDs (refuses if other tickets are waiting; exit code 0 only at *Preview ready*) | `uv run cuttlefish-run <report.yml> --source <path or URL> --commit <sha>`, for example `uv run cuttlefish-run report.yml --source ../../cuttlefish-standin --commit c64f86a`; add `--spend-limit 2` to set the ticket's limit |
+| View traces in Jaeger (started with Postgres by the Compose command above; traces are kept in memory until it restarts) | Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` for the worker, the API or `cuttlefish-run`, then open http://localhost:16686 |
 | Install the portal (each worktree needs its own) | `cd portal && pnpm install` |
 | Portal dev server (from `portal/`; proxies `/api`, `/auth` and `/button.js` to the API) | `pnpm dev`, on `CUTTLEFISH_PORTAL_DEV_PORT` (default 5173), calling the API on `CUTTLEFISH_API_PORT` |
 | Portal lint, type check, tests (from `portal/`) | `pnpm lint`, `pnpm typecheck`, `pnpm test` |

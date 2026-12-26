@@ -455,7 +455,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "spacy", specifier = ">=3.8.18" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.8" },
-    { name = "typer", specifier = ">=0.20" },
+    { name = "typer", specifier = ">=0.29.5" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },
 ]
 

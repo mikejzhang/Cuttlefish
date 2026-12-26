@@ -17,6 +17,11 @@ in the same transaction, the last one frozen (7.3), so a ticket never reaches
 
 On resume, the working copy is reset to the commit the latest checkpoint recorded
 (4.3), so files and agent memory match. At most the node that was running repeats.
+
+Each stage run is the root span of its own trace (ARCHITECTURE.md 9, PLAN.md interface
+D), with the ticket, the stage and the run number; a run resumed after a restart or an
+unpause starts a new trace with the same attributes. A fresh run's first message
+carries the owner's note when the owner queued the ticket with one (interface A).
 """
 
 # LangGraph ships without type information, so its calls look partly unknown.
@@ -32,6 +37,7 @@ from typing import cast
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
+from opentelemetry.context import Context
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -47,6 +53,7 @@ from cuttlefish.harness.prompts import (
     SPECIFY_SYSTEM,
     implement_task,
     specify_task,
+    system_blocks,
 )
 from cuttlefish.harness.sandbox import SandboxBackend, StageSandbox
 from cuttlefish.harness.specify import specify_graph
@@ -63,6 +70,8 @@ from cuttlefish.lifecycle.settings import load_owner_settings
 from cuttlefish.lifecycle.states import AGENT_STATES, Actor, State
 from cuttlefish.lifecycle.transitions import transition
 from cuttlefish.sandbox import FrozenTest, WorkingCopy, WorkingCopyError, WritePolicy
+from cuttlefish.sandbox.git import git
+from cuttlefish.tracing import get_tracer
 
 __all__ = [
     "IMPLEMENT",
@@ -71,6 +80,7 @@ __all__ = [
     "WorkerDeps",
     "agent_step",
     "frozen_test",
+    "owner_note",
     "run_number",
 ]
 
@@ -158,9 +168,32 @@ async def run_stage(deps: WorkerDeps, ticket_id: int, spec: StageSpec) -> None:
         run = await run_number(session, ticket_id, spec)
         owner = await load_owner_settings(session)
         frozen = await frozen_test(session, ticket_id) if spec is IMPLEMENT else None
+        note = await owner_note(session, ticket_id)
     if spec is IMPLEMENT and frozen is None:
         raise RuntimeError(f"Ticket {ticket_id} is implementing without a frozen test")
 
+    attributes = {
+        "cuttlefish.ticket_id": ticket_id,
+        "cuttlefish.stage": spec.name,
+        "cuttlefish.run": run,
+    }
+    # An empty context: the run is always the root of a new trace (interface D).
+    with get_tracer().start_as_current_span(
+        f"stage {spec.name}", context=Context(), attributes=attributes
+    ):
+        await _run_stage(deps, ticket, spec, run, owner.attempt_limit, frozen, note)
+
+
+async def _run_stage(
+    deps: WorkerDeps,
+    ticket: Ticket,
+    spec: StageSpec,
+    run: int,
+    attempt_limit: int,
+    frozen: FrozenTest | None,
+    note: str | None,
+) -> None:
+    ticket_id = ticket.id
     graph = spec.graph(deps.checkpointer)
     config = checkpoint_config(thread_id(ticket_id, spec.name, run))
     copy = await _working_copy(deps, ticket)
@@ -174,8 +207,10 @@ async def run_stage(deps: WorkerDeps, ticket_id: int, spec: StageSpec) -> None:
         await copy.reset_to(resumed["commit"])  # files back to the checkpoint's (4.3)
         start = None
     else:
-        start = await _start(spec, ticket, copy, frozen)
+        start = await _start(spec, ticket, copy, frozen, note)
 
+    tree = await git("ls-tree", "-r", "-z", "--name-only", copy.base_commit, cwd=copy.path)
+    files = [name for name in tree.split("\0") if name]
     context = StageContext(
         ticket_id=ticket_id,
         gateway=deps.gateway,
@@ -183,15 +218,21 @@ async def run_stage(deps: WorkerDeps, ticket_id: int, spec: StageSpec) -> None:
         backend=deps.backend,
         copy=copy,
         sandbox=None,  # started by `_drive` for the nodes that need it
-        system=SPECIFY_SYSTEM if spec is SPECIFY else IMPLEMENT_SYSTEM,
+        system=system_blocks(
+            SPECIFY_SYSTEM if spec is SPECIFY else IMPLEMENT_SYSTEM,
+            await copy.config(),
+            files,
+            limit=deps.settings.repo_overview_files,
+        ),
         limits=ToolLimits(
             output_chars=deps.settings.tool_output_limit_chars,
             command_timeout_s=deps.settings.tool_command_timeout_s,
         ),
         turn_limit=deps.settings.loop_turn_limit,
         specify_try_limit=deps.settings.specify_try_limit,
-        attempt_limit=owner.attempt_limit,
+        attempt_limit=attempt_limit,
         frozen_test=frozen,
+        effort=deps.settings.stage_effort,
     )
     async with _StageSandbox(deps.backend, copy, spec.policy) as sandbox:
         await _drive(deps, graph, config, context, start, spec, sandbox)
@@ -338,7 +379,7 @@ async def _apply(
                 to_state = State.NEEDS_OWNER
             case "verified":
                 to_state = State.PREVIEW_READY
-            case "attempts_exhausted" | "out_of_budget":
+            case "attempts_exhausted" | "out_of_budget" | "model_stopped":
                 to_state = State.FAILED
         await transition(session, ticket, to_state, outcome["summary"], Actor.SYSTEM)
 
@@ -375,6 +416,20 @@ async def _save_tests(
     await session.flush()
 
 
+async def owner_note(session: AsyncSession, ticket_id: int) -> str | None:
+    """The owner's note for the run starting now: the reason of the ticket's latest move
+    into *Queued*, if the owner made it (PLAN.md interface A)."""
+    latest = await session.scalar(
+        select(TicketTransition)
+        .where(TicketTransition.ticket_id == ticket_id, TicketTransition.to_state == State.QUEUED)
+        .order_by(TicketTransition.id.desc())
+        .limit(1)
+    )
+    if latest is None or latest.actor is not Actor.OWNER:
+        return None
+    return latest.reason.strip() or None
+
+
 async def frozen_test(session: AsyncSession, ticket_id: int) -> FrozenTest | None:
     row = await session.scalar(
         select(AcceptanceTest).where(AcceptanceTest.ticket_id == ticket_id, AcceptanceTest.frozen)
@@ -404,20 +459,24 @@ async def _working_copy(deps: WorkerDeps, ticket: Ticket) -> WorkingCopy:
 
 
 async def _start(
-    spec: StageSpec, ticket: Ticket, copy: WorkingCopy, frozen: FrozenTest | None
+    spec: StageSpec,
+    ticket: Ticket,
+    copy: WorkingCopy,
+    frozen: FrozenTest | None,
+    note: str | None,
 ) -> StageState:
     """A fresh run's first state. Specify starts from the base commit, Implement from
     the working copy as Specify left it (with the test in it)."""
     if spec is SPECIFY:
         await copy.reset_to(copy.base_commit)
         rules = (await copy.config()).rules
-        task = specify_task(ticket.intake, rules.acceptance_tests_dir)
+        task = specify_task(ticket.intake, rules.acceptance_tests_dir, note)
         return StageState(
             ticket_id=ticket.id, messages=[user_message(task)], commit=copy.base_commit
         )
     if frozen is None:
         raise RuntimeError(f"Ticket {ticket.id} has no frozen acceptance test")
-    task = implement_task(ticket.intake, frozen.path, frozen.content)
+    task = implement_task(ticket.intake, frozen.path, frozen.content, note)
     return StageState(
         ticket_id=ticket.id,
         messages=[user_message(task)],

@@ -126,12 +126,36 @@ async def test_long_output_keeps_its_start_and_end(implement: FakeSandbox) -> No
     assert result.content.startswith("line 0\n")
     assert result.content.endswith("line 199\n")
     assert "characters cut" in result.content
-    assert len(result.content) < 400
+    assert len(result.content) < 300 + 200  # the limit, and the marker saying what was cut
 
 
-def test_truncate_leaves_short_text_alone() -> None:
+def test_truncate_keeps_the_start_and_end_and_says_how_to_see_the_rest() -> None:
     assert truncate("short", 10) == "short"
-    assert truncate("x" * 30, 12) == "xxxx\n[... 18 characters cut ...]\nxxxxxxxx"
+    cut = truncate("x" * 30, 12)
+    head, marker, tail = cut.split("\n")
+    assert (head, tail) == ("xxxx", "xxxxxxxx")
+    assert marker.startswith("[... 18 of 30 characters cut.")
+    assert "start_line and end_line" in marker
+
+
+async def test_read_file_reads_a_range_of_lines(implement: FakeSandbox) -> None:
+    content = "".join(f"line {i}\n" for i in range(1, 11))
+    await call(implement, "write_file", path="src/long.ts", content=content)
+
+    middle = await call(implement, "read_file", path="src/long.ts", start_line=3, end_line=4)
+    assert middle.content == "[lines 3 to 4 of 10]\nline 3\nline 4\n"
+    end = await call(implement, "read_file", path="src/long.ts", start_line=9, end_line=None)
+    assert end.content == "[lines 9 to 10 of 10]\nline 9\nline 10\n"
+    whole = await call(implement, "read_file", path="src/long.ts", start_line=None, end_line=None)
+    assert whole.content == content
+
+    past_the_end = await call(
+        implement, "read_file", path="src/long.ts", start_line=11, end_line=None
+    )
+    assert past_the_end.is_error
+    assert "has 10 lines" in past_the_end.content
+    zero = await call(implement, "read_file", path="src/long.ts", start_line=0, end_line=None)
+    assert zero.is_error
 
 
 async def test_finish_ends_the_loop_with_a_claim(

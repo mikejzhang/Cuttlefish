@@ -17,7 +17,8 @@ export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-/** Stub `fetch`: each call goes to the first responder that answers it, else 404. */
+/** Stub `fetch`: each call goes to the first responder that answers it, else 404. The
+ * pipeline isn't paused unless a responder says so. */
 export function stubApi(me: Me | null, ...responders: Responder[]) {
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString(), "http://portal.test");
@@ -28,6 +29,7 @@ export function stubApi(me: Me | null, ...responders: Responder[]) {
       const response = respond(url, init);
       if (response) return Promise.resolve(response);
     }
+    if (url.pathname === "/api/pipeline") return Promise.resolve(json({ paused: false }));
     return Promise.resolve(json({ detail: "Not found" }, 404));
   });
   vi.stubGlobal("fetch", fetchMock);

@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from cuttlefish.db.models import Ticket, TimelineEvent, Visibility
 
-__all__ = ["get_tracer", "record_step", "setup_tracing", "span_attributes"]
+__all__ = ["exporting_traces", "get_tracer", "record_step", "setup_tracing", "span_attributes"]
 
 TRACER_NAME = "cuttlefish"
 _OTLP_VARIABLES = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
@@ -38,13 +38,18 @@ _OTLP_VARIABLES = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_END
 def setup_tracing(service_name: str) -> TracerProvider:
     """Install the process's tracer provider, exporting over OTLP only when configured."""
     provider = TracerProvider(resource=Resource.create({SERVICE_NAME: service_name}))
-    if any(os.environ.get(name) for name in _OTLP_VARIABLES):
+    if exporting_traces():
         # Imported here so a process that never exports doesn't load the exporter.
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
         provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     trace.set_tracer_provider(provider)
     return provider
+
+
+def exporting_traces() -> bool:
+    """Whether `setup_tracing()` exports spans: an OTLP endpoint is configured."""
+    return any(os.environ.get(name) for name in _OTLP_VARIABLES)
 
 
 def get_tracer() -> Tracer:
