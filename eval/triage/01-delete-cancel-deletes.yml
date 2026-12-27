@@ -1,0 +1,9 @@
+expected: actionable
+report:
+  title: Cancelling a delete still deletes my event
+  steps_to_reproduce: |
+    1. Open the Annual General Meeting, which I organise.
+    2. Click "Delete event", then click "Cancel" when it asks "Are you sure?".
+  expected_result: Nothing happens; the event stays.
+  actual_result: I'm taken to the home page and the event is gone from the list.
+  page_url: /events/7

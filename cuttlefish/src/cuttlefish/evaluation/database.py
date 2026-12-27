@@ -4,6 +4,13 @@ The eval database is `<database name>_eval` on the same server. Each run starts 
 afresh: dropped, created and migrated to head, with its workspaces folder emptied, so
 runs are reproducible and ticket ids never meet an old run's working copies. The last
 run's tickets stay there to inspect until the next run.
+
+Docker Desktop's file sharing can keep a stale view of a folder that was deleted and
+made again: mounting anything under it then fails ("bind source path does not exist")
+although it is there, for tens of minutes. So the workspaces folder is emptied, never
+deleted, and each run's working copies go in a new folder named after the run, since
+ticket ids start again from the same numbers each run: no path Docker has seen is
+reused.
 """
 
 import asyncio
@@ -16,6 +23,7 @@ from alembic.config import Config
 from sqlalchemy import make_url, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from cuttlefish.config import Settings
 from cuttlefish.db import create_engine
 from cuttlefish.db.models import OwnerSettings
 
@@ -48,9 +56,33 @@ async def reset_database(database_url: str) -> None:
     await asyncio.to_thread(command.upgrade, config, "head")
 
 
+def eval_environment(base: Settings, model: str, run_id: str) -> dict[str, str]:
+    """The environment variables that point a process at the evaluation: its database,
+    its own workspaces (a folder for this run) and its model. The sandbox code reads
+    `get_settings()`, so the process itself must be pointed there, not only the runner's
+    settings."""
+    database_url = eval_database_url(base.database_url)
+    if base.workspaces_dir is not None:
+        workspaces = base.workspaces_dir.with_name(f"{base.workspaces_dir.name}{SUFFIX}")
+    else:
+        workspaces = Settings(
+            database_url=database_url, workspaces_dir=None
+        ).resolved_workspaces_dir()
+    return {
+        "CUTTLEFISH_DATABASE_URL": database_url,
+        "CUTTLEFISH_WORKSPACES_DIR": str(workspaces / run_id),
+        "CUTTLEFISH_MODEL": model,
+    }
+
+
 def reset_workspaces(folder: Path) -> None:
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
+    """Empty `folder`, keeping the folder itself (see the module's docstring)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for child in folder.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
 
 
 async def configure(

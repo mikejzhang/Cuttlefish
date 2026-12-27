@@ -17,3 +17,7 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# Evaluation reports: added on purpose with `git add -f` (eval/reports/README.md)
+eval/reports/*
+!eval/reports/README.md

@@ -68,6 +68,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | End-to-end test only: a fake model fixes a planted bug in the real stand-in sandbox (needs what the sandbox tests need; about a minute once the image is built) | `uv run pytest tests/e2e -m docker` |
 | Use a stand-in clone elsewhere than `../cuttlefish-standin` | `CUTTLEFISH_TEST_STANDIN=/path/to/clone uv run pytest -m docker` |
 | Check that every planted bug in `eval/` is valid, in real sandboxes (needs Docker; tens of minutes) | `uv run cuttlefish-eval check --source ../cuttlefish-standin`, or `--bug <id>` for one bug; clones the lock's repository if `--source` is left out |
+| Run an evaluation tier with the real model (smoke: 5 bugs once on the cheaper model, capped by `spend_cap_usd` in `eval/config.yml`; needs Docker and an Anthropic API key; drops and recreates the `<name>_eval` database first) | `uv run cuttlefish-eval --tier smoke --source ../cuttlefish-standin`; the report goes to `eval/reports/`, which git ignores unless added with `git add -f` |
 | Evaluation tests only (the real-sandbox ones need what the sandbox tests need) | `uv run pytest tests/evaluation -m "not docker"`, and `-m docker` |
 | List and remove leftover sandbox containers | `docker ps -a --filter label=cuttlefish.sandbox`, then `docker rm -f <names>` |
 

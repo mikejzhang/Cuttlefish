@@ -1,0 +1,38 @@
+# The evaluation's tiers (spec 10, 13.3). Run one with `cuttlefish-eval --tier <name>`.
+#
+# Spending is capped twice. Every ticket a run creates has a spend limit, which the model
+# gateway never lets it pass, and a run starts a bug only if what's left of its cap
+# covers that bug's limits. So a run can never spend more than its cap.
+#
+#   ticket_spend_limit_usd    each planted bug's ticket: triage, Specify and Implement
+#   control_spend_limit_usd   each control call's own ticket
+#   triage_spend_limit_usd    each labelled triage request's ticket (one triage call)
+#   spend_cap_usd             the whole run
+tiers:
+  # Run often during development: about 5 bugs once each, on the cheaper model.
+  smoke:
+    model: anthropic:claude-sonnet-5-5
+    bugs: smoke                   # the bugs whose bug.yml lists this tier
+    repeats: 1
+    control: true                 # one call per bug, costing cents
+    triage: true
+    ticket_spend_limit_usd: 2     # the starting per-ticket limit (13.3)
+    control_spend_limit_usd: 0.5
+    triage_spend_limit_usd: 0.1
+    spend_cap_usd: 15             # 5 bugs x (2 + 0.5) + 12 triage requests x 0.1, rounded up
+    run_timeout_minutes: 45
+
+  # Run at milestones: every bug three times with the control, on the strongest model.
+  # The cap and limits are placeholders until the first smoke results set them (13.3:
+  # 2 to 3 times the observed median cost per fix).
+  full:
+    model: anthropic:claude-opus-5-5
+    bugs: all
+    repeats: 3
+    control: true
+    triage: true
+    ticket_spend_limit_usd: 2
+    control_spend_limit_usd: 1
+    triage_spend_limit_usd: 0.1
+    spend_cap_usd: 50
+    run_timeout_minutes: 60

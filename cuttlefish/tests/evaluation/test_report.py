@@ -131,6 +131,7 @@ def sample_report() -> Report:
                 why="spend cap: $10.00 left would not cover a ticket's $2.00 limit",
             )
         ],
+        triage_cost_usd=Decimal("0.03"),
     )
 
 
@@ -155,7 +156,7 @@ def test_metrics_are_computed_as_spec_10_defines_them() -> None:
     assert values["median_cost_usd", "cuttlefish"].value == 0.6
     assert values["median_seconds_to_preview", "cuttlefish"].value == 420
     assert values["triage_accuracy", "triage"].value == 0.5
-    assert report.total_cost_usd == Decimal("4.09")
+    assert report.total_cost_usd == Decimal("4.12")  # both arms, and the triage set
     assert not values["escalation_recall", "cuttlefish"].measured
 
 
