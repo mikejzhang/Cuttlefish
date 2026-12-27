@@ -6,15 +6,13 @@ agent used, adds any hidden tests, and runs in a sandbox started for that call a
 no network, protected paths read-only, removed afterwards. Visible checks run on a tree
 without hidden tests, so the app's own suite, lint and type checks never see them.
 
-    scoring = DockerScoring(work_dir, image_commit=lock.commit)
+    scoring = DockerScoring(work_dir)
     visible = await scoring.visible_checks(repo, commit)
     [referee] = await scoring.hidden_tests(repo, commit, bug.referee)
 """
 
 import asyncio
-import io
 import shutil
-import tarfile
 import uuid
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
@@ -23,6 +21,7 @@ from pathlib import Path
 from typing import Protocol
 
 from cuttlefish.evaluation.material import HiddenTest
+from cuttlefish.evaluation.planting import extract_archive
 from cuttlefish.sandbox import Sandbox, TestRun, TestStatus, TestTarget, WritePolicy
 from cuttlefish.sandbox.container import open_sandbox
 from cuttlefish.sandbox.git import git, git_bytes
@@ -83,11 +82,13 @@ class ScoringBackend(Protocol):
 
 
 class DockerScoring:
-    """Scoring in Docker sandboxes, with the image built for `image_commit`."""
+    """Scoring in Docker sandboxes. Each uses the image for the commit it scores: images
+    are keyed by the install files' contents, so the pinned, buggy and fixed versions
+    share one, and the commit is always in the repository given (the pipeline's
+    repository has no pinned commit, #45)."""
 
-    def __init__(self, work_dir: Path, *, image_commit: str) -> None:
+    def __init__(self, work_dir: Path) -> None:
         self._work_dir = work_dir
-        self._image_commit = image_commit
 
     async def visible_checks(self, repo: Path, commit: str) -> VisibleChecks:
         async with self._sandbox(repo, commit, ()) as sandbox:
@@ -117,7 +118,7 @@ class DockerScoring:
         root = parent / "app"
         try:
             archive = await git_bytes("archive", "--format=tar", commit, cwd=repo)
-            await asyncio.to_thread(_extract, archive, root)
+            await asyncio.to_thread(extract_archive, archive, root)
             for test in tests:
                 dest = root / test.dest
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -127,7 +128,7 @@ class DockerScoring:
             async with open_sandbox(
                 root=root,
                 repo=repo,
-                image_commit=self._image_commit,
+                image_commit=commit,
                 config=config,
                 policy=WritePolicy.READ_ONLY,
                 working_copy=None,
@@ -135,12 +136,6 @@ class DockerScoring:
                 yield sandbox
         finally:
             await asyncio.to_thread(shutil.rmtree, parent, ignore_errors=True)
-
-
-def _extract(archive: bytes, folder: Path) -> None:
-    folder.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(folder, filter="data")
 
 
 def _tail(text: str) -> str:

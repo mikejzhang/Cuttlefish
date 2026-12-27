@@ -35,11 +35,11 @@ REPORT = {
 }
 
 
-def git(repo: Path, *args: str) -> str:
+def git(repo: Path, *args: str, check: bool = True) -> str:
     return subprocess.run(  # noqa: S603  (fixed git commands in tests)
         ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],  # noqa: S607
         cwd=repo,
-        check=True,
+        check=check,
         capture_output=True,
         text=True,
     ).stdout.strip()
