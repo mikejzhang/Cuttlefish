@@ -9,17 +9,29 @@ from cuttlefish.evaluation.planting import PlantError, plant
 from tests.evaluation.conftest import BUGGY, CORRECT, ToyApp, git, make_bug
 
 
-async def test_planting_commits_the_bug_on_the_pinned_commit(
+async def test_planting_gives_the_pipeline_the_buggy_version_with_no_history(
     toy_app: ToyApp, toy_bug: Bug, tmp_path: Path
 ) -> None:
+    """The agent's working copy is a clone of `planted.path`, `.git` included, so the
+    correct version must not be reachable there in any form (#45)."""
     planted = await plant(str(toy_app.repo), toy_app.commit, toy_bug, tmp_path / "run")
 
-    assert planted.pinned == toy_app.commit
-    assert planted.buggy != planted.pinned
-    assert git(planted.path, "rev-parse", f"{planted.buggy}^") == planted.pinned
     assert (planted.path / "status.txt").read_text() == BUGGY
-    assert git(planted.path, "show", f"{planted.pinned}:status.txt") + "\n" == CORRECT
     assert git(planted.path, "status", "--porcelain") == ""
+    # One commit, no parent, a message that says nothing about the bug.
+    assert git(planted.path, "rev-list", "--all") == planted.buggy
+    assert git(planted.path, "log", "--format=%P|%s", planted.buggy) == "|Target app"
+    assert toy_bug.id not in git(planted.path, "log", "--all", "--format=%B")
+    # The correct version's commit and contents aren't in it, not even as loose objects.
+    assert git(planted.path, "cat-file", "-t", planted.pinned, check=False) != "commit"
+    correct_blob = git(toy_app.repo, "rev-parse", f"{toy_app.commit}:status.txt")
+    assert git(planted.path, "cat-file", "-t", correct_blob, check=False) != "blob"
+    assert git(planted.path, "remote") == ""
+
+    # The correct version lives in a separate clone, for scoring and `check`.
+    assert planted.pinned == toy_app.commit
+    assert planted.pinned_path != planted.path
+    assert git(planted.pinned_path, "show", f"{planted.pinned}:status.txt") + "\n" == CORRECT
     # The source is untouched.
     assert (toy_app.repo / "status.txt").read_text() == CORRECT
 

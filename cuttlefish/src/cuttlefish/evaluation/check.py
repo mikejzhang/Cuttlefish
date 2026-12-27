@@ -114,7 +114,7 @@ async def check_bug(
     if not found(REFEREE_FAILS_ON_BUGGY, not not_failing, _describe(not_failing, "did not fail")):
         return findings
 
-    on_pinned = await scoring.hidden_tests(planted.path, planted.pinned, bug.referee)
+    on_pinned = await scoring.hidden_tests(planted.pinned_path, planted.pinned, bug.referee)
     not_passing = [outcome for outcome in on_pinned if not outcome.passed]
     found(REFEREE_PASSES_ON_PINNED, not not_passing, _describe(not_passing, "did not pass"))
     return findings

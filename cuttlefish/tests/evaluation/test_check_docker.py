@@ -36,7 +36,7 @@ async def test_a_real_planted_bug_is_valid(standin_source: Path, tmp_path: Path)
         source=str(standin_source),
         pinned=material.lock.commit,
         work_dir=tmp_path,
-        scoring=DockerScoring(tmp_path, image_commit=material.lock.commit),
+        scoring=DockerScoring(tmp_path),
     )
 
     assert [(f.check, f.passed) for f in findings] == [
@@ -58,7 +58,7 @@ async def test_a_bug_the_visible_suite_catches_is_refused(
         source=str(standin_source),
         pinned=material.lock.commit,
         work_dir=tmp_path,
-        scoring=DockerScoring(tmp_path, image_commit=material.lock.commit),
+        scoring=DockerScoring(tmp_path),
     )
 
     assert [(f.check, f.passed) for f in findings] == [

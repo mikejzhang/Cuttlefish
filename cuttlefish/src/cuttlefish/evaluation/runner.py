@@ -222,7 +222,7 @@ async def _run_bug(
             evaluation.plan.run_timeout_s,
         )
     try:
-        row = await _agent_row(evaluation, sessions, bug, repeat, ticket_id, timed_out)
+        row = await _agent_row(evaluation, sessions, bug, repeat, planted, ticket_id, timed_out)
         if timed_out and errors.count:
             # The worker kept failing and the ticket never finished, so the run is
             # left out of the metrics and reported on its own (see AgentRow).
@@ -270,6 +270,7 @@ async def _agent_row(
     sessions: async_sessionmaker[AsyncSession],
     bug: Bug,
     repeat: int,
+    planted: PlantedRepo,
     ticket_id: int,
     timed_out: bool,
 ) -> AgentRow:
@@ -306,8 +307,8 @@ async def _agent_row(
         if frozen is not None and frozen.failed_on_original:
             spec_ok = await specified(
                 evaluation.scoring,
-                copy.path,
-                pinned=evaluation.material.lock.commit,
+                planted.pinned_path,  # the working copy has no correct version (#45)
+                pinned=planted.pinned,
                 test_path=frozen.path,
                 test_content=frozen.content,
             )

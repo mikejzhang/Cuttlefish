@@ -107,7 +107,7 @@ def _run_tier(name: str, only: list[str], source: str | None, *, keep: bool) -> 
         settings=settings,
         source=source or material.lock.repository,
         work_dir=work_dir,
-        scoring=DockerScoring(work_dir, image_commit=material.lock.commit),
+        scoring=DockerScoring(work_dir),
         run_id=run_id,
     )
     typer.echo(
@@ -170,7 +170,7 @@ def check(
                 material,
                 source=source or material.lock.repository,
                 work_dir=work_dir,
-                scoring=DockerScoring(work_dir, image_commit=material.lock.commit),
+                scoring=DockerScoring(work_dir),
                 bug_ids=bug or (),
                 regression=regression,
             )
