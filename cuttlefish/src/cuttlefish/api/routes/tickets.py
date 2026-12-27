@@ -83,6 +83,7 @@ class TicketSummary(BaseModel):
     updated_at: datetime
     mine: bool
     requester_name: str | None  # owner only
+    system_fault: bool | None  # owner only: failed because the system couldn't run it (7.4)
 
 
 class FieldValue(BaseModel):
@@ -131,6 +132,7 @@ class TicketDetail(BaseModel):
     screenshot_ids: list[int] | None
     acceptance_test: AcceptanceTestOut | None
     needs_owner_evidence: str | None  # while in *Needs owner* (7.4a)
+    system_fault: bool | None  # owner only: failed because the system couldn't run it (7.4)
 
 
 def state_label(state: State, queued_for: Stage | None) -> str:
@@ -282,6 +284,7 @@ async def list_tickets(
             updated_at=ticket.updated_at,
             mine=ticket.requester_id == user.id,
             requester_name=requester_name if is_owner else None,
+            system_fault=ticket.system_fault if is_owner else None,
         )
         for ticket, requester_name in rows
     ]
@@ -333,6 +336,7 @@ async def get_ticket(
         screenshot_ids=screenshot_ids,
         acceptance_test=test,
         needs_owner_evidence=evidence,
+        system_fault=ticket.system_fault if is_owner else None,
     )
 
 

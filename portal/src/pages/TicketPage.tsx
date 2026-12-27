@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import { api, ApiError, type TicketDetail } from "../api";
 import { ResubmitForm } from "../components/ResubmitForm";
+import { SystemFaultTag } from "../components/SystemFaultTag";
 import { AcceptanceTestPanel, EvidencePanel, StageTimes } from "../components/RunDetails";
 import { TicketControls } from "../components/TicketControls";
 import { Timeline } from "../components/Timeline";
@@ -39,6 +40,7 @@ export function TicketPage() {
       <h1>{title}</h1>
       <p className="status-line">
         <span className={`state state-${data.state}`}>{data.state_label}</span>
+        {data.system_fault && <SystemFaultTag />}
         <span className="muted">Filed {formatDateTime(data.created_at)}</span>
         {data.mine && <span className="tag">Yours</span>}
       </p>

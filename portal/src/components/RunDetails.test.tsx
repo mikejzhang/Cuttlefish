@@ -73,6 +73,7 @@ const TICKET: TicketDetail = {
   screenshot_ids: null,
   acceptance_test: null,
   needs_owner_evidence: null,
+  system_fault: null,
 };
 
 function serve(ticket: TicketDetail) {

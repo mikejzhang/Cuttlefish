@@ -75,6 +75,7 @@ class SandboxScript:
     test_runs: deque[TestRun] = field(default_factory=deque[TestRun])
     acceptance_runs: deque[TestRun] = field(default_factory=deque[TestRun])
     verify_results: deque[VerifyResult] = field(default_factory=deque[VerifyResult])
+    sandbox_error: Exception | None = None  # raised by every `start_sandbox`, if set
 
 
 @dataclass
@@ -154,6 +155,8 @@ class FakeBackend:
         self, copy: WorkingCopy, policy: WritePolicy
     ) -> AsyncGenerator[FakeSandbox]:
         self.calls.policies.append(policy)
+        if self.script.sandbox_error is not None:
+            raise self.script.sandbox_error
         self.open_sandboxes += 1
         try:
             yield FakeSandbox(copy, await copy.config(), policy, self.script, self.calls)

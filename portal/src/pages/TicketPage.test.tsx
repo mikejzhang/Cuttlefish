@@ -45,6 +45,7 @@ const BASE: TicketDetail = {
   stages: [],
   acceptance_test: null,
   needs_owner_evidence: null,
+  system_fault: null,
 };
 
 function serve(detail: TicketDetail) {

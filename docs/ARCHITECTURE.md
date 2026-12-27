@@ -110,6 +110,7 @@ implement_graph:  model ⇄ tools  →  verify (4 checks, plain code)  → (all 
 - On start-up the worker finds tickets that were mid-stage and resumes each from its **latest checkpoint**. At most one step is repeated.
 - **The working copy must match the checkpoint.** A checkpoint saves the agent's memory, not the files it edited. So each ticket's code is a git working copy on a persistent volume, and the harness **commits after every step that changes files**. Each checkpoint records that commit; on resume the working copy is reset to it.
 - **Spend is never lost.** Each model call's cost is written to `model_calls` as soon as the response arrives (5), independently of checkpoints.
+- **A round that fails is retried, for a limited time (7.4).** The worker resumes the ticket from its checkpoint on the next round. If the ticket's state, attempts and latest checkpoint stay the same for the owner's time limit (default 10 minutes), the worker moves it to *Failed* as a system fault, with the error for the owner, and the queue moves on (`worker/faults.py`). A node that fails part-way doesn't count as progress, because its checkpoint is only saved when it finishes.
 
 ### 4.4 Pause and cancel (7.9)
 

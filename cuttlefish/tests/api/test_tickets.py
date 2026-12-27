@@ -205,6 +205,7 @@ async def test_everyone_sees_every_ticket_newest_first(client: AsyncClient) -> N
     assert tickets[1]["title"] == REPORT["title"]
     assert tickets[1]["state_label"] == "Received"
     assert all(ticket["requester_name"] is None for ticket in tickets)
+    assert all(ticket["system_fault"] is None for ticket in tickets)  # owner only
 
 
 async def test_the_owner_sees_who_filed_each_ticket(client: AsyncClient) -> None:

@@ -37,6 +37,7 @@ export interface TicketSummary {
   updated_at: string;
   mine: boolean;
   requester_name: string | null;
+  system_fault: boolean | null; // owner only: failed because the system couldn't run it (7.4)
 }
 
 export interface TimelineEntry {
@@ -90,6 +91,7 @@ export interface TicketDetail {
   screenshot_ids: number[] | null;
   acceptance_test: AcceptanceTest | null;
   needs_owner_evidence: string | null; // while the ticket waits on the owner (7.4a)
+  system_fault: boolean | null; // owner only: failed because the system couldn't run it (7.4)
 }
 
 /** The `ticket` event on a ticket's live stream: its state and, for the owner, its cost. */

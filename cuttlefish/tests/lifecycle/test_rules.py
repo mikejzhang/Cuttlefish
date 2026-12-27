@@ -66,11 +66,13 @@ SECTION_8: set[Key] = {
     (S.EXPIRED_NO_RESPONSE, S.QUEUED, Q.SPECIFY, OWN),
     (S.EXPIRED_NO_RESPONSE, S.REJECTED_FINAL, None, OWN),
     (S.RE_VERIFYING, S.QUEUED, Q.IMPLEMENT, SYS),
+    (S.RE_VERIFYING, S.FAILED, None, SYS),
     (S.RE_VERIFYING, S.NEEDS_OWNER, None, SYS),
     (S.APPROVED, S.NOT_MERGED, None, SYS),
     (S.NEEDS_OWNER, S.QUEUED, Q.IMPLEMENT, OWN),
     (S.FAILED, S.QUEUED, Q.IMPLEMENT, OWN),
     (S.FAILED, S.QUEUED, Q.SPECIFY, OWN),
+    (S.FAILED, S.QUEUED, Q.RE_VERIFY, OWN),
     # Owner overrides triage
     (S.DUPLICATE, S.QUEUED, Q.SPECIFY, OWN),
     (S.OUT_OF_SCOPE, S.QUEUED, Q.SPECIFY, OWN),
@@ -93,6 +95,14 @@ SECTION_8: set[Key] = {
         )
     ),
 }
+
+# The system can't run the ticket's work (7.4): moves made with `fault=True`.
+SYSTEM_FAULTS: set[Key] = {
+    (state, S.FAILED, None, SYS)
+    for state in (S.SPECIFYING, S.IMPLEMENTING, S.VERIFYING, S.RE_VERIFYING)
+}
+# Section 8 moves that exist only as system faults.
+FAULT_ONLY: set[Key] = {(S.RE_VERIFYING, S.FAILED, None, SYS)}
 
 
 def snapshot(
@@ -136,22 +146,42 @@ def all_keys() -> list[Key]:
 # --- The table matches the spec ---------------------------------------------------------
 
 
-def test_table_matches_section_8() -> None:
-    table = {
+def _table(*, fault: bool) -> set[Key]:
+    return {
         (from_state, move.to_state, move.queued_for, actor)
         for move in TRANSITIONS
+        if move.fault is fault
         for from_state in move.from_states
         for actor in move.actors
     }
+
+
+def test_table_matches_section_8() -> None:
+    table = _table(fault=False) | _table(fault=True)
     assert table - SECTION_8 == set(), "in the table but not the spec"
     assert SECTION_8 - table == set(), "in the spec but not the table"
+    assert _table(fault=True) == SYSTEM_FAULTS
+    assert SECTION_8 - _table(fault=False) == FAULT_ONLY
 
 
 @pytest.mark.parametrize("key", sorted(SECTION_8, key=str), ids=str)
 def test_every_move_in_the_spec_is_allowed(key: Key) -> None:
     _, to_state, stage, actor = key
-    plan = check_transition(snapshot_allowing(key), to_state, actor, stage)
-    assert (plan.to_state, plan.queued_for) == (to_state, stage)
+    fault = key in FAULT_ONLY
+    plan = check_transition(snapshot_allowing(key), to_state, actor, stage, fault=fault)
+    assert (plan.to_state, plan.queued_for, plan.fault) == (to_state, stage, fault)
+
+
+@pytest.mark.parametrize("key", sorted(SYSTEM_FAULTS, key=str), ids=str)
+def test_a_system_fault_fails_the_ticket_whatever_its_counters(key: Key) -> None:
+    from_state, to_state, _, actor = key
+    for attempts in range(LIMITS.attempts):
+        plan = check_transition(
+            snapshot(from_state, attempts=attempts), to_state, actor, fault=True
+        )
+        assert (plan.to_state, plan.fault, plan.counters.attempts) == (S.FAILED, True, attempts)
+    with pytest.raises(TransitionNotAllowed, match="only system"):
+        check_transition(snapshot(from_state), to_state, OWN, fault=True)
 
 
 def test_every_other_move_is_refused() -> None:
@@ -169,6 +199,18 @@ def test_every_other_move_is_refused() -> None:
                 check_transition(ticket, to_state, actor, stage)
         refused += 1
     assert refused > 1000  # the check really ran over the whole space
+
+
+def test_only_the_system_fault_moves_can_be_made_as_faults() -> None:
+    refused = 0
+    for key in all_keys():
+        if key in SYSTEM_FAULTS:
+            continue
+        from_state, to_state, stage, actor = key
+        with pytest.raises(TransitionNotAllowed):
+            check_transition(snapshot(from_state), to_state, actor, stage, fault=True)
+        refused += 1
+    assert refused > 1000
 
 
 # --- Guards and effects -----------------------------------------------------------------
@@ -248,6 +290,11 @@ def test_a_ticket_that_failed_in_specify_can_be_retried_from_specify() -> None:
     assert (plan.queued_for, plan.counters.attempts) == (Q.SPECIFY, 0)
     with pytest.raises(TransitionNotAllowed, match="only owner"):
         check_transition(snapshot(S.FAILED), S.QUEUED, SYS, Q.SPECIFY)
+
+
+def test_a_ticket_that_failed_in_re_verify_can_be_retried_from_re_verify() -> None:
+    plan = check_transition(snapshot(S.FAILED, attempts=1), S.QUEUED, OWN, Q.RE_VERIFY)
+    assert plan.queued_for is Q.RE_VERIFY
 
 
 def test_sending_back_from_needs_owner_keeps_attempts() -> None:
