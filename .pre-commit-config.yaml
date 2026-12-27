@@ -4,8 +4,12 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # A patch's blank context lines are a lone space, and its last line can lack a
+      # newline on purpose: "fixing" either corrupts it (the planted bugs in eval/bugs).
       - id: trailing-whitespace
+        exclude: \.patch$
       - id: end-of-file-fixer
+        exclude: \.patch$
       - id: check-yaml
         args: [--allow-multiple-documents]  # pnpm 12 lockfiles hold several documents
       - id: check-toml
