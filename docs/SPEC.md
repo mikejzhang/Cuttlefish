@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.12, December 2026.*
+*Version 0.13, December 2026.*
 
 ## 1. Summary
 
@@ -125,6 +125,8 @@ Every ticket gets exactly one outcome:
 - Every ticket's work happens in its own isolated environment. A failed or misbehaving attempt can't affect other tickets or the real app.
 - Each ticket has a **maximum number of attempts** and a **maximum spend**. When either is reached, it moves to *Failed*, with a summary of what was tried. The spend limit applies while the acceptance test is being written (7.3) too.
 - If the model can't carry on, because it declines the work or the conversation grows too long for it, the ticket also moves to *Failed*, saying why. This applies while the acceptance test is being written (7.3) too. The owner can retry it (7.9).
+- **If the system can't run the ticket's work,** for example its isolated environment can't be started or Cuttlefish's own code fails, it keeps trying for a limited time (default: 10 minutes). If that time passes without the work getting any further, the ticket moves to *Failed*, saying what went wrong. This applies in *Specifying*, *Implementing*, *Verifying* and *Re-verifying*. The ticket is badged for the owner as a system fault (7.9), so it isn't mistaken for the agent giving up. The owner can retry it (7.9) once the cause is fixed, as for any *Failed* ticket.
+  - While it keeps trying, the ticket stays in its stage and the queue waits behind it: tickets are still worked on one at a time. A fault like this usually affects every ticket, so moving on would only fail the next one too.
 - **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit (7.7).
 - **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing*, *Verifying* or *Re-verifying* (7.7) at once.
   - Whenever a ticket needs the agent, it enters *Queued*: after triage, after a rejection, when the owner sends a *Needs owner* ticket back or retries a *Failed* one, and after approval. If the agent is free, it's picked up at once.
@@ -207,14 +209,14 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 
 ### 7.9 Owner controls
 
-- See and filter all tickets by status and type, with stale tickets badged (7.7).
+- See and filter all tickets by status and type, with stale tickets badged (7.7), and *Failed* tickets that the system couldn't run badged as system faults (7.4).
 - Override triage.
 - Cancel any ticket in progress.
 - Pause the pipeline. New requests are still accepted and queued, but Cuttlefish does no automated work:
   - A ticket in progress finishes its current step, stops, and resumes from there when the pipeline is unpaused.
   - Approvals made during a pause are recorded. The rebase, re-run of checks and pull request (7.7) happen once unpaused.
-- Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset, or to *Specifying* if it failed before its acceptance test was written. Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
-- Configure attempt limits, spend limits, preview expiry, the rejection limit, the approval mode, the approval timeout and the large-change threshold.
+- Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset, or to *Specifying* if it failed before its acceptance test was written, or to *Re-verifying* if it failed there (its approval stands). Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
+- Configure attempt limits, spend limits, how long the system keeps trying work it can't run (7.4), preview expiry, the rejection limit, the approval mode, the approval timeout and the large-change threshold.
 - Approve or reject tickets in *Expired, no response* on the requester's behalf.
 - Resolve rejection comments flagged as neither "fix is wrong" nor "misunderstood the bug" (7.7).
 
@@ -231,10 +233,10 @@ Other exits:
   Triaging              → Duplicate | Needs more info | Out of scope
   Needs more info       → Triaging                        (requester resubmits, 7.2)
   Specifying            → Needs more info                 (no failing test within the attempt limit)
-                        → Failed                          (spend limit, or the model can't carry on)
-  Implementing          → Failed                          (attempt or spend limit, or the model can't carry on)
+                        → Failed                          (spend limit, the model can't carry on, or the system can't run it)
+  Implementing          → Failed                          (attempt or spend limit, the model can't carry on, or the system can't run it)
                         → Needs owner                     (with evidence)
-  Verifying             → Failed                          (verify failed on the last attempt)
+  Verifying             → Failed                          (verify failed on the last attempt, or the system can't run it)
   Preview ready         → Queued → Implementing           (rejected: "fix is wrong")
                         → Queued → Specifying             (rejected: "misunderstood the bug")
                         → Rejected (final)                (rejection limit reached)
@@ -242,12 +244,14 @@ Other exits:
                         → Expired, no response            (no decision in 7 days)
   Expired, no response  → as Preview ready                (owner approves or rejects)
   Re-verifying          → Queued → Implementing           (rebase conflict or failed check)
+                        → Failed                          (the system can't run it, 7.4)
                         → Needs owner                     (can't be resolved within the rules, 7.4a)
   Approved              → Merged | Not merged             (pull request merged or closed, reported by GitHub)
   Needs owner           → Queued → Implementing           (owner sends it back)
                         → Cancelled
   Failed                → Queued → Implementing           (owner retries)
                         → Queued → Specifying             (owner retries, no acceptance test yet)
+                        → Queued → Re-verifying           (owner retries, failed while re-verifying)
   Duplicate | Out of scope | Needs more info
                         → Queued → Specifying             (owner overrides triage, 7.2)
 
