@@ -20,6 +20,7 @@ from cuttlefish.harness.checkpoints import open_checkpointer
 from cuttlefish.harness.sandbox import DockerSandboxBackend, SandboxBackend
 from cuttlefish.tracing import setup_tracing
 from cuttlefish.worker.agent import WorkerDeps, agent_step
+from cuttlefish.worker.faults import FaultWatch
 from cuttlefish.worker.triage import triage_step
 
 __all__ = ["main", "run_worker", "serve"]
@@ -56,14 +57,21 @@ async def run_worker(
     logger.info("Worker stopped")
 
 
-async def _agent_loop(deps: WorkerDeps) -> None:
+async def _agent_loop(deps: WorkerDeps, watch: FaultWatch | None = None) -> None:
+    watch = watch or FaultWatch()
     while not deps.stop.is_set():
         try:
             worked = await agent_step(deps)
-        except Exception:
-            # The ticket stays in its stage; the next round resumes it from its checkpoint.
+            watch.reset()
+        except Exception as error:
+            # The ticket stays in its stage; the next round resumes it from its checkpoint,
+            # until it has made no progress for the owner's time limit (spec 7.4).
             logger.exception("The agent loop failed; trying again shortly")
             worked = False
+            try:
+                worked = await watch.after_error(deps, error)  # if failed, the next one starts
+            except Exception:
+                logger.exception("Couldn't check whether the ticket's work is stuck")
         if not worked:
             await _wait(deps)
 

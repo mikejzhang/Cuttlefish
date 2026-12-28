@@ -135,6 +135,8 @@ class Ticket(Base):
     attempts: Mapped[int] = mapped_column(server_default="0")
     rejections: Mapped[int] = mapped_column(server_default="0")
     resubmissions: Mapped[int] = mapped_column(server_default="0")
+    # Failed because the system couldn't run its work (7.4); set and cleared by transition().
+    system_fault: Mapped[bool] = mapped_column(server_default="false")
     spend_limit_usd: Mapped[Decimal] = mapped_column(_Money)
     base_commit: Mapped[str | None] = mapped_column(String(64))
 
@@ -157,6 +159,7 @@ class Ticket(Base):
             "attempts >= 0 AND rejections >= 0 AND resubmissions >= 0",
             name="counters_not_negative",
         ),
+        CheckConstraint("NOT system_fault OR state = 'failed'", name="system_fault_only_failed"),
         # The queue: the oldest queued ticket first (7.4).
         Index("ix_tickets_queue", "queued_at", postgresql_where="state = 'queued'"),
         Index("ix_tickets_state", "state"),
@@ -302,6 +305,8 @@ class OwnerSettings(Base):
     approval_timeout_days: Mapped[int] = mapped_column(server_default="7")
     large_change_files: Mapped[int] = mapped_column(server_default="5")
     large_change_lines: Mapped[int] = mapped_column(server_default="150")
+    # How long the worker keeps trying a ticket's work that the system can't run (7.4).
+    system_fault_minutes: Mapped[int] = mapped_column(server_default="10")
     updated_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
 
     __table_args__ = (
@@ -310,4 +315,5 @@ class OwnerSettings(Base):
             "attempt_limit >= 1 AND rejection_limit >= 1 AND resubmission_limit >= 0",
             name="limits_positive",
         ),
+        CheckConstraint("system_fault_minutes >= 1", name="system_fault_minutes_positive"),
     )

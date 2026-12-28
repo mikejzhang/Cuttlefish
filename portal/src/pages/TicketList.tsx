@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api";
+import { SystemFaultTag } from "../components/SystemFaultTag";
 import { formatDateTime } from "../format";
 import { useIsOwner } from "../me";
 import { STATE_FILTERS } from "../states";
@@ -66,6 +67,7 @@ export function TicketList() {
                 </td>
                 <td>
                   <span className={`state state-${ticket.state}`}>{ticket.state_label}</span>
+                  {ticket.system_fault && <SystemFaultTag />}
                 </td>
                 {isOwner && <td>{ticket.requester_name ?? "—"}</td>}
                 <td>{formatDateTime(ticket.created_at)}</td>

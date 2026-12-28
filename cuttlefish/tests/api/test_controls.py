@@ -18,8 +18,17 @@ from cuttlefish.db.models import (
     TicketTransition,
 )
 from cuttlefish.lifecycle.states import Actor, Stage, State
+from cuttlefish.lifecycle.transitions import transition
 from tests.api.conftest import OWNER_ID, sign_in
-from tests.lifecycle.helpers import BUG_REPORT, SYS, TO_QUEUED, Step, new_ticket, walk
+from tests.lifecycle.helpers import (
+    BUG_REPORT,
+    SYS,
+    TO_PREVIEW_READY,
+    TO_QUEUED,
+    Step,
+    new_ticket,
+    walk,
+)
 
 TO_FAILED: list[Step] = [*TO_QUEUED, (State.SPECIFYING, SYS), (State.FAILED, SYS)]
 TO_NEEDS_OWNER: list[Step] = [
@@ -227,6 +236,38 @@ async def test_retrying_a_ticket_with_a_frozen_test_goes_back_to_implement_with_
     # The note is the reason of the owner's move into Queued (interface A).
     latest = await _last_transition(session_factory, ticket_id)
     assert (latest.to_state, latest.actor, latest.reason) == (State.QUEUED, Actor.OWNER, note)
+
+
+async def test_a_ticket_that_failed_re_verifying_is_retried_there_and_loses_its_badge(
+    owner: AsyncClient, session_factory: Sessions
+) -> None:
+    """7.4 and 7.9: a system fault while re-verifying is badged for the owner, and the
+    retry returns the ticket to Re-verifying, its approval standing."""
+    to_re_verifying: list[Step] = [
+        *TO_PREVIEW_READY,
+        (State.QUEUED, Actor.OWNER, Stage.RE_VERIFY),
+        (State.RE_VERIFYING, SYS),
+    ]
+    ticket_id = await _ticket_in(session_factory, to_re_verifying)
+    async with session_factory() as session, session.begin():
+        ticket = await session.get_one(Ticket, ticket_id)
+        await transition(session, ticket, State.FAILED, "Stuck", SYS, fault=True)
+
+    [listed] = (await owner.get("/api/tickets")).json()
+    assert (listed["state"], listed["system_fault"]) == ("failed", True)
+    detail = (await owner.get(f"/api/tickets/{ticket_id}")).json()
+    assert (detail["system_fault"], detail["actions"]) == (True, ["retry"])
+
+    response = await owner.post(f"/api/tickets/{ticket_id}/retry", json={})
+
+    assert response.status_code == 200
+    ticket = await _load(session_factory, ticket_id)
+    assert (ticket.state, ticket.queued_for, ticket.system_fault) == (
+        State.QUEUED,
+        Stage.RE_VERIFY,
+        False,
+    )
+    assert (await owner.get(f"/api/tickets/{ticket_id}")).json()["system_fault"] is False
 
 
 async def test_retrying_with_a_new_spend_limit_saves_it_with_the_move(

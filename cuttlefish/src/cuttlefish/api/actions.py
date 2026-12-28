@@ -12,7 +12,7 @@ from enum import StrEnum
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from cuttlefish.db.models import AcceptanceTest, Ticket, User, UserRole
+from cuttlefish.db.models import AcceptanceTest, Ticket, TicketTransition, User, UserRole
 from cuttlefish.lifecycle.rules import (
     Counters,
     TicketSnapshot,
@@ -47,9 +47,7 @@ async def move_for(db: AsyncSession, ticket: Ticket, action: Action) -> Move | N
         case Action.CANCEL:
             return Move(State.CANCELLED, None, Actor.OWNER)
         case Action.RETRY if ticket.state is State.FAILED:
-            # Back to Implement if it has a frozen acceptance test, else to Specify (7.9).
-            stage = Stage.IMPLEMENT if await has_frozen_test(db, ticket.id) else Stage.SPECIFY
-            return Move(State.QUEUED, stage, Actor.OWNER)
+            return Move(State.QUEUED, await retry_stage(db, ticket.id), Actor.OWNER)
         case Action.SEND_BACK if ticket.state is State.NEEDS_OWNER:
             return Move(State.QUEUED, Stage.IMPLEMENT, Actor.OWNER)
         case Action.OVERRIDE_TRIAGE if ticket.state in TRIAGE_OUTCOMES:
@@ -66,6 +64,20 @@ def may_take(user: User, ticket: Ticket, action: Action) -> bool:
     if action is Action.RESUBMIT:
         return ticket.requester_id == user.id
     return user.role is UserRole.OWNER
+
+
+async def retry_stage(db: AsyncSession, ticket_id: int) -> Stage:
+    """Where a *Failed* ticket goes back to (7.9): Re-verify if it failed there, else
+    Implement if it has a frozen acceptance test, else Specify."""
+    failed_from = await db.scalar(
+        select(TicketTransition.from_state)
+        .where(TicketTransition.ticket_id == ticket_id, TicketTransition.to_state == State.FAILED)
+        .order_by(TicketTransition.id.desc())
+        .limit(1)
+    )
+    if failed_from is State.RE_VERIFYING:
+        return Stage.RE_VERIFY
+    return Stage.IMPLEMENT if await has_frozen_test(db, ticket_id) else Stage.SPECIFY
 
 
 async def has_frozen_test(db: AsyncSession, ticket_id: int) -> bool:

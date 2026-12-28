@@ -69,6 +69,7 @@ async def transition(
     actor: Actor,
     *,
     queued_for: Stage | None = None,
+    fault: bool = False,
 ) -> Ticket:
     """Move `ticket` to `to_state`, or raise `TransitionNotAllowed` and change nothing.
 
@@ -79,6 +80,10 @@ async def transition(
 
     `queued_for` names the stage when `to_state` is *Queued*; see `rules.py` for the
     allowed moves. `reason` is recorded on both rows and shown on the timeline.
+
+    `fault=True` marks a move to *Failed* because the system couldn't run the ticket's
+    work (7.4). The ticket keeps the mark, shown to the owner as a badge, until its
+    next move.
     """
     locked = await session.scalar(
         select(Ticket)
@@ -95,7 +100,7 @@ async def transition(
         limits=limits_from(settings),
         queued_for=locked.queued_for,
     )
-    plan = check_transition(snapshot, to_state, actor, queued_for)
+    plan = check_transition(snapshot, to_state, actor, queued_for, fault=fault)
 
     async with session.begin_nested():
         from_state = locked.state
@@ -117,6 +122,7 @@ def _apply(ticket: Ticket, plan: TransitionPlan) -> None:
     ticket.attempts = plan.counters.attempts
     ticket.rejections = plan.counters.rejections
     ticket.resubmissions = plan.counters.resubmissions
+    ticket.system_fault = plan.fault
     ticket.updated_at = func.now()  # pyright: ignore[reportAttributeAccessIssue]
 
 
@@ -150,6 +156,8 @@ def _timeline_event(
         "queued_for": ticket.queued_for,
         "actor": actor,
     }
+    if ticket.system_fault:
+        data["system_fault"] = True
     return TimelineEvent(
         ticket_id=ticket.id,
         kind="state_changed",

@@ -17,6 +17,7 @@ function ticket(id: number, overrides: Partial<TicketSummary> = {}): TicketSumma
     updated_at: "2026-11-28T10:00:00Z",
     mine: false,
     requester_name: null,
+    system_fault: null,
     ...overrides,
   };
 }
@@ -50,6 +51,23 @@ describe("the ticket list", () => {
 
     expect(await screen.findByRole("columnheader", { name: "Filed by" })).toBeInTheDocument();
     expect(screen.getByText("Rita Requester")).toBeInTheDocument();
+  });
+
+  it("badges a failed ticket the system couldn't run, for the owner", async () => {
+    stubApi(OWNER, (url) =>
+      url.pathname === "/api/tickets"
+        ? json([
+            ticket(2, { state: "failed", state_label: "Failed", system_fault: true }),
+            ticket(1, { state: "failed", state_label: "Failed", system_fault: false }),
+          ])
+        : undefined,
+    );
+    renderRoute("/");
+
+    const rows = await screen.findAllByRole("row");
+    const [, faulted, gaveUp] = rows as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(faulted).getByText("System fault")).toBeInTheDocument();
+    expect(within(gaveUp).queryByText("System fault")).not.toBeInTheDocument();
   });
 
   it("filters by state through the API", async () => {

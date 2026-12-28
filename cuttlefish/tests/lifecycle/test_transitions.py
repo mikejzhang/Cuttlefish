@@ -2,6 +2,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.db.models import OwnerSettings, Ticket, TicketTransition, TimelineEvent, Visibility
@@ -158,3 +159,45 @@ async def test_actor_is_recorded(db_session: AsyncSession) -> None:
         select(TicketTransition.actor).where(TicketTransition.to_state == State.CANCELLED)
     )
     assert actor is Actor.OWNER
+
+
+async def test_a_system_fault_is_marked_until_the_ticket_moves_on(
+    db_session: AsyncSession,
+) -> None:
+    """7.4: the mark the owner's badge reads is set by the fault and cleared by the retry."""
+    ticket = await walk(db_session, await new_ticket(db_session), TO_QUEUED)
+    ticket = await transition(db_session, ticket, State.SPECIFYING, "Claimed", SYS)
+    ticket = await transition(db_session, ticket, State.FAILED, "Stuck", SYS, fault=True)
+    await db_session.commit()
+    assert (ticket.state, ticket.system_fault) == (State.FAILED, True)
+    event = await db_session.scalar(select(TimelineEvent).order_by(TimelineEvent.id.desc()))
+    assert event is not None
+    assert event.data is not None
+    assert event.data["system_fault"] is True
+
+    ticket = await transition(
+        db_session, ticket, State.QUEUED, "Docker is back", OWN, queued_for=Stage.SPECIFY
+    )
+    await db_session.commit()
+    assert ticket.system_fault is False
+
+
+async def test_an_ordinary_failure_is_not_marked_as_a_system_fault(
+    db_session: AsyncSession,
+) -> None:
+    ticket = await walk(db_session, await new_ticket(db_session), TO_QUEUED)
+    ticket = await transition(db_session, ticket, State.SPECIFYING, "Claimed", SYS)
+    ticket = await transition(db_session, ticket, State.FAILED, "Spend limit", SYS)
+    await db_session.commit()
+    assert (ticket.state, ticket.system_fault) == (State.FAILED, False)
+
+
+async def test_the_database_keeps_the_system_fault_mark_to_failed_tickets(
+    db_session: AsyncSession,
+) -> None:
+    ticket = await new_ticket(db_session)
+    await db_session.commit()
+    with pytest.raises(IntegrityError, match="system_fault_only_failed"):
+        await db_session.execute(
+            update(Ticket).where(Ticket.id == ticket.id).values(system_fault=True)
+        )

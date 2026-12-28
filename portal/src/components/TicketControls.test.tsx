@@ -28,6 +28,7 @@ const TICKET: TicketDetail = {
   stages: [],
   acceptance_test: null,
   needs_owner_evidence: null,
+  system_fault: null,
 };
 
 const BUG: RequestType = {

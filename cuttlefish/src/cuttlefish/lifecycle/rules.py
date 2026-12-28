@@ -54,6 +54,7 @@ class TransitionPlan:
     to_state: State
     queued_for: Stage | None
     counters: Counters
+    fault: bool = False  # a move to *Failed* because the system couldn't run the work (7.4)
 
 
 class TransitionNotAllowed(Exception):  # noqa: N818  (reads better at the raise site)
@@ -74,6 +75,10 @@ class Move:
     guard: Guard | None = None
     effect: Effect | None = None
     why: str = ""
+    # A system fault (7.4): matched only when the caller says the move is one, and
+    # then only moves marked so are. Kept apart so a fault can leave *Verifying* for
+    # *Failed* without opening the last-attempt guard on the ordinary move.
+    fault: bool = False
 
 
 # --- Final states ------------------------------------------------------------------------
@@ -231,6 +236,14 @@ TRANSITIONS: tuple[Move, ...] = (
         effect=_count_attempt,
         why="verification failed on the last attempt",
     ),
+    # The system can't run the ticket's work, in any agent stage (7.4).
+    Move(
+        _from(State.SPECIFYING, State.IMPLEMENTING, State.VERIFYING, State.RE_VERIFYING),
+        State.FAILED,
+        SYSTEM,
+        why="the system can't run it (7.4)",
+        fault=True,
+    ),
     # Preview ready, and Expired (where the owner decides on the requester's behalf)
     Move(
         _from(State.PREVIEW_READY),
@@ -310,6 +323,14 @@ TRANSITIONS: tuple[Move, ...] = (
         effect=_reset_attempts,
         why="owner retries before an acceptance test exists (7.9)",
     ),
+    # A ticket that failed in Re-verifying goes back there; its approval stands (7.9).
+    Move(
+        _from(State.FAILED),
+        State.QUEUED,
+        OWNER,
+        Stage.RE_VERIFY,
+        why="owner retries a ticket that failed while re-verifying (7.9)",
+    ),
     # Owner overrides triage (7.2)
     Move(
         _from(State.DUPLICATE, State.OUT_OF_SCOPE, State.NEEDS_MORE_INFO),
@@ -350,10 +371,13 @@ def check_transition(
     to_state: State,
     actor: Actor,
     queued_for: Stage | None = None,
+    *,
+    fault: bool = False,
 ) -> TransitionPlan:
     """Check a proposed move and return its outcome, or raise `TransitionNotAllowed`.
 
     `queued_for` names the stage when `to_state` is *Queued*, and must be None otherwise.
+    `fault` says the move is to *Failed* because the system couldn't run the work (7.4).
     """
     target = _describe(to_state, queued_for)
     prefix = f"Can't move ticket from {_describe(ticket.state, ticket.queued_for)} to {target}"
@@ -366,6 +390,7 @@ def check_transition(
         if ticket.state in move.from_states
         and move.to_state is to_state
         and move.queued_for is queued_for
+        and move.fault is fault
     ]
     if not moves:
         raise TransitionNotAllowed(f"{prefix}: not a move in the lifecycle")
@@ -381,6 +406,6 @@ def check_transition(
             refusals.append(refusal)
             continue
         counters = move.effect(ticket.counters) if move.effect else ticket.counters
-        return TransitionPlan(to_state=to_state, queued_for=queued_for, counters=counters)
+        return TransitionPlan(to_state, queued_for, counters, fault=fault)
 
     raise TransitionNotAllowed(f"{prefix}: {'; '.join(refusals)}")
