@@ -24,7 +24,7 @@ When you are given an issue:
 
 ## Status
 
-Milestone 1's Cuttlefish work is built: the Python project, tooling, CI, database layer, request types and the ticket lifecycle (rules, `transition()`, the queue), with scenario tests for the spec's flows, in `cuttlefish/`. Milestone 2 added the model gateway, harness and worker, the Docker sandbox, and the API, portal and button. Milestone 3 (current) puts the real model in the loop, builds the evaluation harness, and adds the live timeline and owner controls. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
+Milestone 1's Cuttlefish work is built: the Python project, tooling, CI, database layer, request types and the ticket lifecycle (rules, `transition()`, the queue), with scenario tests for the spec's flows, in `cuttlefish/`. Milestone 2 added the model gateway, harness and worker, the Docker sandbox, and the API, portal and button. Milestone 3 put the real model in the loop, built the evaluation harness, and added the live timeline and owner controls. Milestone 4 (current) adds previews, approval and rejection, re-verification on the latest code, and pull requests through the GitHub App. Current milestone and its work packages: [docs/PLAN.md](docs/PLAN.md). Planned layout (ARCHITECTURE.md section 13):
 
 ```
 cuttlefish/   Python: API, worker, lifecycle, harness, sandbox, previews
