@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.13, December 2026.*
+*Version 0.14, December 2026.*
 
 ## 1. Summary
 
@@ -196,7 +196,7 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
   - **"The fix is wrong"** (the right bug, but it isn't fixed properly): the ticket returns to *Implementing* with the comment. The acceptance test stays frozen.
   - **"You misunderstood the bug"** (the test captures the wrong behaviour): the ticket returns to *Specifying*, and the agent writes a new acceptance test, which must fail on the original code (7.3).
   - **Anything else** (for example a new request, a problem with the preview itself, or a comment too vague to act on): the ticket stays in *Preview ready* and is flagged for the owner. The requester is told the owner will review their comment. The owner decides what happens next: treat it as one of the two rejections above, or dismiss it so the requester can decide again.
-  - The classification and its reason are recorded on the timeline, and the owner can override it.
+  - The classification and its reason are recorded on the timeline. The owner can override it until the agent starts the new run: a ticket queued for *Implementing* can be switched to *Specifying*, or the other way. Once the run has started, the owner can still cancel the ticket or decide on the next preview.
 - After a set number of rejections (default: 2), whichever route they took, the ticket becomes *Rejected (final)* and is flagged for the owner. A comment classified as *anything else* doesn't count unless the owner reclassifies it as one of the two rejections.
 - Nothing is merged or deployed unless the owner merges the pull request.
 - **Cuttlefish tracks the pull request after approval.** When the owner merges it, the ticket becomes *Merged*. When the owner closes it unmerged, the ticket becomes *Not merged*, with the owner's reason if one is given.
@@ -212,9 +212,10 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 - See and filter all tickets by status and type, with stale tickets badged (7.7), and *Failed* tickets that the system couldn't run badged as system faults (7.4).
 - Override triage.
 - Cancel any ticket in progress.
-- Pause the pipeline. New requests are still accepted and queued, but Cuttlefish does no automated work:
+- Pause the pipeline. New requests are still accepted and queued, but the agent does no work:
   - A ticket in progress finishes its current step, stops, and resumes from there when the pipeline is unpaused.
   - Approvals made during a pause are recorded. The rebase, re-run of checks and pull request (7.7) happen once unpaused.
+  - Triage, classifying rejection comments (7.7), previews (7.6) and tracking pull requests carry on. A ticket they queue waits until the pipeline is unpaused.
 - Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset, or to *Specifying* if it failed before its acceptance test was written, or to *Re-verifying* if it failed there (its approval stands). Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
 - Configure attempt limits, spend limits, how long the system keeps trying work it can't run (7.4), preview expiry, the rejection limit, the approval mode, the approval timeout and the large-change threshold.
 - Approve or reject tickets in *Expired, no response* on the requester's behalf.
@@ -243,6 +244,7 @@ Other exits:
                         → stays Preview ready             (anything else; owner flagged)
                         → Expired, no response            (no decision in 7 days)
   Expired, no response  → as Preview ready                (owner approves or rejects)
+  Queued                → Queued, to the other stage      (owner overrides a rejection's classification, 7.7)
   Re-verifying          → Queued → Implementing           (rebase conflict or failed check)
                         → Failed                          (the system can't run it, 7.4)
                         → Needs owner                     (can't be resolved within the rules, 7.4a)

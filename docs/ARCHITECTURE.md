@@ -1,6 +1,6 @@
 # Cuttlefish: Architecture
 
-*Version 0.2, November 2026. Describes the v1 system in [SPEC.md](SPEC.md) v0.13.*
+*Version 0.3, December 2026. Describes the v1 system in [SPEC.md](SPEC.md) v0.14.*
 
 This document describes **what the system is**: its parts, how they connect, and the rules that hold it together. **Why** each major choice was made, and what else was considered, is recorded in the decision records in [`docs/adr/`](adr/README.md). Section numbers like "7.4" refer to the spec.
 
@@ -160,7 +160,7 @@ The conversation is kept in **Anthropic's native message format**, not LangChain
 **Previews (7.6).**
 - A verified change gets a preview container started from its working copy with the **seed data** source. Where preview data comes from is an interface, so bug-specific data can be added after v1 without changing previews.
 - Each preview container carries a Docker label naming its address, `preview-<ticket>.<domain>`. **Traefik** sees the label and starts routing to it, with HTTPS.
-- **Login check:** Traefik's *forward auth* asks the API whether the request has a valid portal session before passing it on. Inside the preview, a preview-only route signs the tester into a seeded test account. Their real account is never used.
+- **Login check:** a preview link points at the portal. If the visitor has a portal session, the API gives them a short-lived token for that one ticket and redirects to the preview's address, which exchanges the token for its own cookie. Traefik's *forward auth* asks the API to check that cookie on every request before passing it on. This works the same on `*.localhost` in development, where one cookie can't cover every preview address, and in production. Inside the preview, a preview-only route signs the tester into a seeded test account. Their real account is never used.
 - The worker enforces **at most 3** previews (stopping the oldest) and the **72-hour expiry**. Recreating an expired preview restarts it from the stored working copy.
 - Previews have **no outbound network access** either.
 
@@ -204,7 +204,7 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 
 - The target app's **"Report a bug" button** sends the requester to the portal with a **short-lived token signed by the target app**, naming the user. The API checks the signature with a key the two share, then sets its own session cookie. Cuttlefish has no passwords and no sign-up.
 - The **owner** is identified by the target app's user ID in Cuttlefish's configuration.
-- The portal, previews and the target app's staging build sit under **one parent domain**, so the session cookie can cover the preview addresses.
+- The portal, previews and the target app's staging build sit under **one parent domain**. Previews don't rely on the portal's cookie reaching them; each preview address gets its own short-lived cookie (section 6).
 - **Fallback** for target apps with no login: magic-link email sign-in, with requesters seeing only their own tickets.
 - The token is a JSON Web Token signed with HS256, and the button sends it to the portal in a form post, so it never appears in a URL. The exact format, with a test vector, is in the [target app contract](target-app-contract.md), section 4.
 
@@ -228,12 +228,12 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | Specify (7.3) | `specify_graph`; test must fail on the base commit; test frozen in `acceptance_tests` | Worker, sandbox |
 | Implement ⇄ Verify (7.4, 7.5) | `implement_graph`; commit after each change; verify runs the 4 checks | Worker, sandbox |
 | Preview (7.6) | Preview container started; link on the ticket | Worker, Traefik |
-| Decide (7.7) | Approve, reject (classified), or owner review | Portal, API |
+| Decide (7.7) | Approve or reject; a rejection comment is classified by one model call in the worker's decision loop, since only the worker holds the model key; or owner review | Portal, API, worker |
 | Re-verify (7.7) | API fetches latest code into the mirror → *Queued, to re-verify* → *Re-verifying*: rebase and the 4 checks | API, worker |
 | Approved (7.7) | API pushes the branch and opens the PR with summary, test, links, cost and large-change flag | API, GitHub |
 | Close (7.7) | Webhook → *Merged* or *Not merged* | API |
 
-The worker runs three independent loops: the **agent loop** (one ticket at a time), the **triage loop** (new reports, right away) and the **timer loop** (expiry, timeouts, stale badges).
+The worker runs independent loops: the **agent loop** (one ticket at a time), the **triage loop** (new reports, right away), the **decision loop** (classifying rejection comments, right away), and the **preview and timer loop** (starting and stopping previews, expiry, timeouts, stale badges).
 
 ## 11. Evaluation harness (section 10)
 
