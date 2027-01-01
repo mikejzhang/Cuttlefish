@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = 2.0
     # Triage answers in a sentence, so its call needs little output (spec 7.2).
     triage_max_tokens: int = 1_000
+    # Classifying a rejection comment is one short structured answer too (7.7).
+    classify_max_tokens: int = 1_000
+    classify_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
 
     # GitHub (ADR-0010): only the API uses these. The API signs in as the GitHub App
     # installed on the target app's repository, keeps a mirror of it, opens pull requests

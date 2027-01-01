@@ -1,7 +1,7 @@
 """SQLAlchemy models. Alembic reads `Base.metadata` from here.
 
 The tables from ARCHITECTURE.md section 7, added by the milestones that use them.
-Still to come: rejections and previews.
+Still to come: previews.
 
 Only `cuttlefish.lifecycle.transitions` writes `Ticket.state`, `queued_for`,
 `queued_at` and the counters.
@@ -42,6 +42,9 @@ __all__ = [
     "OwnerSettings",
     "PullRequest",
     "PullRequestStatus",
+    "Rejection",
+    "RejectionClass",
+    "RejectionStatus",
     "Screenshot",
     "Ticket",
     "TicketTransition",
@@ -82,6 +85,25 @@ class PullRequestStatus(StrEnum):
     OPEN = "open"
     MERGED = "merged"
     CLOSED = "closed"
+
+
+class RejectionStatus(StrEnum):
+    """Where a rejection comment is (7.7)."""
+
+    WAITING = "waiting"  # to be classified by the decision loop
+    FLAGGED = "flagged"  # for the owner: classified as anything else, or the call failed
+    SENT_BACK = "sent_back"  # the ticket was queued to implement or specify
+    FINAL = "final"  # it reached the rejection limit: *Rejected (final)*
+    DISMISSED = "dismissed"  # the owner dismissed it, or approved the change anyway
+    DROPPED = "dropped"  # the ticket moved on (say, cancelled) before it was settled
+
+
+class RejectionClass(StrEnum):
+    """What the classifier made of a rejection comment (7.7)."""
+
+    FIX_IS_WRONG = "fix_is_wrong"
+    MISUNDERSTOOD = "misunderstood"
+    OTHER = "other"
 
 
 def _values(enum: type[StrEnum]) -> list[str]:
@@ -272,6 +294,62 @@ class AcceptanceTest(Base):
             "ticket_id",
             unique=True,
             postgresql_where="frozen",
+        ),
+    )
+
+
+class Rejection(Base):
+    """A rejection comment and what became of it (7.7).
+
+    The API records it as *waiting*, and the decision loop in the worker classifies it
+    with one model call: *fix is wrong* and *misunderstood* send the ticket back (or to
+    *Rejected (final)* at the limit); anything else, or a failed call, flags it for the
+    owner. The owner settles a flagged one: as one of the two routes, by approving
+    anyway, or by dismissing it with a message to the requester. A ticket has at most
+    one rejection waiting or flagged, and while it has one, nobody else decides.
+
+    The comment is redacted like a report (spec 9). It becomes the reason of the move
+    it causes, which is how the next run receives it (PLAN.md interface A').
+    """
+
+    __tablename__ = "rejections"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # The author's role when they rejected, and so the actor of the move it causes.
+    actor: Mapped[Actor] = mapped_column(_text_enum(Actor, "actor"))
+    from_state: Mapped[State] = mapped_column(_text_enum(State, "from_state"))
+    comment: Mapped[str] = mapped_column(Text)
+    status: Mapped[RejectionStatus] = mapped_column(
+        _text_enum(RejectionStatus, "status"), server_default=RejectionStatus.WAITING.value
+    )
+    # The classifier's answer; None until classified, and when the call failed.
+    classification: Mapped[RejectionClass | None] = mapped_column(
+        _text_enum(RejectionClass, "classification")
+    )
+    classification_reason: Mapped[str | None] = mapped_column(Text)
+    # The stage it sent the ticket back to, after any owner resolution or override.
+    route: Mapped[Stage | None] = mapped_column(_text_enum(Stage, "route"))
+    # The owner's note for the agent (resolved into a route) or message to the
+    # requester (dismissed).
+    owner_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    settled_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+
+    __table_args__ = (
+        Index("ix_rejections_ticket_id", "ticket_id"),
+        # One comment at a time per ticket: nobody decides while one is open.
+        Index(
+            "uq_rejections_open",
+            "ticket_id",
+            unique=True,
+            postgresql_where="status IN ('waiting', 'flagged')",
+        ),
+        # The decision loop takes the oldest waiting comment.
+        Index("ix_rejections_waiting", "id", postgresql_where="status = 'waiting'"),
+        CheckConstraint(
+            "route IS NULL OR route IN ('implement', 'specify')", name="route_is_a_rejection"
         ),
     )
 

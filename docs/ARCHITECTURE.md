@@ -190,7 +190,7 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | `timeline_events` | Every step shown on the activity timeline (7.8), with a requester or owner visibility level |
 | `model_calls` | One row per model call: ticket, stage, model, tokens, cost, duration |
 | `acceptance_tests` | Each acceptance test version for a ticket: content, hash, whether it failed on the original |
-| `rejections` | Comment, classification, reason, owner override |
+| `rejections` | Each rejection comment (redacted), who wrote it and from which state, its status (waiting, flagged, sent back, final, dismissed, dropped), the classification and its reason, the route taken after any owner override, and the owner's note or message. At most one waiting or flagged per ticket |
 | `previews` | Container, address, started, expires, stopped |
 | `approved_changes` | Each change that passed re-verification: the commit it was rebased onto, the change as a binary diff (acceptance test included), its size, large-change flag and summary |
 | `pull_requests` | At most one per ticket: number, address, branch, status, large-change flag, the owner's reason if closed unmerged |
@@ -231,12 +231,12 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | Specify (7.3) | `specify_graph`; test must fail on the base commit; test frozen in `acceptance_tests` | Worker, sandbox |
 | Implement ⇄ Verify (7.4, 7.5) | `implement_graph`; commit after each change; verify runs the 4 checks | Worker, sandbox |
 | Preview (7.6) | Preview container started; link on the ticket | Worker, Traefik |
-| Decide (7.7) | Approve or reject; a rejection comment is classified by one model call in the worker's decision loop, since only the worker holds the model key; or owner review | Portal, API, worker |
+| Decide (7.7) | Approve or reject, by whoever the approval mode names. The API records a rejection comment as waiting; the worker's decision loop classifies it with one model call, since only the worker holds the model key, and sends the ticket back (*Queued*, the comment as the move's reason) or flags the comment for the owner, who settles it in the portal | Portal, API, worker |
 | Re-verify (7.7) | API fetches latest code into the mirror → *Queued, to re-verify* → *Re-verifying*: rebase and the 4 checks | API, worker |
 | Approved (7.7) | API pushes the branch and opens the PR with summary, test, links, cost and large-change flag | API, GitHub |
 | Close (7.7) | Webhook → *Merged* or *Not merged* | API |
 
-The worker runs independent loops: the **agent loop** (one ticket at a time), the **triage loop** (new reports, right away), the **decision loop** (classifying rejection comments, right away), and the **preview and timer loop** (starting and stopping previews, expiry, timeouts, stale badges).
+The worker runs independent loops: the **agent loop** (one ticket at a time), the **triage loop** (new reports, right away), the **decision loop** (classifying rejection comments, right away, even while paused; `worker/decisions.py`), and the **preview and timer loop** (starting and stopping previews, expiry, timeouts, stale badges).
 
 ## 11. Evaluation harness (section 10)
 
