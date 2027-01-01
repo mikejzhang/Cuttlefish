@@ -13,10 +13,10 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from cuttlefish import changes
 from cuttlefish.evaluation.material import Bug, HiddenTest
 from cuttlefish.evaluation.report import Score
 from cuttlefish.evaluation.scoring_sandbox import ScoringBackend
-from cuttlefish.sandbox.git import git
 
 
 async def score_change(
@@ -46,17 +46,10 @@ async def score_change(
 
 
 async def change_size(repo: Path, base: str, final: str, *, exclude: str = "") -> tuple[int, int]:
-    """Files and lines (added plus removed) changed from `base` to `final`, leaving out
-    anything under `exclude`."""
-    pathspec = ["--", ".", f":(exclude){exclude}"] if exclude else []
-    numstat = await git("diff", "--numstat", "--no-renames", base, final, *pathspec, cwd=repo)
-    files = lines = 0
-    for row in numstat.splitlines():
-        added, removed, _ = row.split("\t", 2)
-        files += 1
-        # Binary files show "-"; count them as one changed line.
-        lines += (int(added) if added != "-" else 1) + (int(removed) if removed != "-" else 0)
-    return files, lines
+    """Files and lines changed from `base` to `final`, as `cuttlefish.changes` counts
+    them, so the metric and the large-change flag (7.7) agree."""
+    size = await changes.change_size(repo, base, final, exclude=exclude)
+    return size.files, size.lines
 
 
 async def specified(
