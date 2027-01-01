@@ -1,8 +1,10 @@
 """`cuttlefish-worker` (or `python -m cuttlefish.worker`): the worker process.
 
-It runs two loops side by side (ARCHITECTURE.md 10): the **agent loop**, one ticket at
-a time through the agent stages, and the **triage loop**, new reports right away. The
-timer loop comes in milestone 5.
+It runs loops side by side (ARCHITECTURE.md 10): the **agent loop**, one ticket at a
+time through the agent stages, the **triage loop**, new reports right away, and the
+**preview loop**, which starts, expires and stops previews (spec 7.6). The preview loop
+runs only when given a preview backend, as `cuttlefish-worker` is, so tests and the
+evaluation, which run the worker too, start no previews.
 
 On SIGTERM or SIGINT it stops cleanly: the current stage halts before its next node,
 with its checkpoint saved, and the next start resumes it.
@@ -18,9 +20,11 @@ from cuttlefish.db import create_engine, create_session_factory
 from cuttlefish.gateway import ModelGateway, make_client
 from cuttlefish.harness.checkpoints import open_checkpointer
 from cuttlefish.harness.sandbox import DockerSandboxBackend, SandboxBackend
+from cuttlefish.previews.backend import DockerPreviewBackend, PreviewBackend
 from cuttlefish.tracing import setup_tracing
 from cuttlefish.worker.agent import WorkerDeps, agent_step
 from cuttlefish.worker.faults import FaultWatch
+from cuttlefish.worker.previews import PreviewDeps, preview_step
 from cuttlefish.worker.triage import triage_step
 
 __all__ = ["main", "run_worker", "serve"]
@@ -34,8 +38,10 @@ async def run_worker(
     *,
     backend: SandboxBackend | None = None,
     stop: asyncio.Event | None = None,
+    previews: PreviewBackend | None = None,
 ) -> None:
-    """Run both loops until `stop` is set. `backend` defaults to Docker sandboxes."""
+    """Run the loops until `stop` is set. `backend` defaults to Docker sandboxes; the
+    preview loop runs only with `previews`."""
     engine = create_engine(settings.database_url)
     sessions = create_session_factory(engine)
     client, model = make_client(settings)
@@ -51,7 +57,10 @@ async def run_worker(
                 stop=stop or asyncio.Event(),
             )
             logger.info("Worker started, model %s", model)
-            await asyncio.gather(_agent_loop(deps), _triage_loop(deps))
+            loops = [_agent_loop(deps), _triage_loop(deps)]
+            if previews is not None:
+                loops.append(_preview_loop(deps, PreviewDeps(sessions, previews, settings)))
+            await asyncio.gather(*loops)
     finally:
         await engine.dispose()
     logger.info("Worker stopped")
@@ -88,24 +97,41 @@ async def _triage_loop(deps: WorkerDeps) -> None:
             await _wait(deps)
 
 
+async def _preview_loop(deps: WorkerDeps, previews: PreviewDeps) -> None:
+    # Never paused: previews carry on while the pipeline is paused (7.9).
+    while not deps.stop.is_set():
+        try:
+            worked = await preview_step(previews)
+        except Exception:
+            logger.exception("The preview loop failed; trying again shortly")
+            worked = False
+        if not worked:
+            await _wait(deps)
+
+
 async def _wait(deps: WorkerDeps) -> None:
     with contextlib.suppress(TimeoutError):
         await asyncio.wait_for(deps.stop.wait(), deps.settings.worker_poll_seconds)
 
 
-async def serve(settings: Settings, *, backend: SandboxBackend | None = None) -> None:
+async def serve(
+    settings: Settings,
+    *,
+    backend: SandboxBackend | None = None,
+    previews: PreviewBackend | None = None,
+) -> None:
     """Run the worker until SIGTERM or SIGINT, then stop cleanly."""
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, stop.set)
-    await run_worker(settings, backend=backend, stop=stop)
+    await run_worker(settings, backend=backend, stop=stop, previews=previews)
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
     setup_tracing("cuttlefish-worker")
-    asyncio.run(serve(get_settings()))
+    asyncio.run(serve(get_settings(), previews=DockerPreviewBackend()))
 
 
 if __name__ == "__main__":

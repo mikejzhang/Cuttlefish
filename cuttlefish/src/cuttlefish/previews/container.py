@@ -39,7 +39,8 @@ from docker.types import Mount
 from cuttlefish.config import Settings, get_settings
 from cuttlefish.previews.data import PreviewDataSource
 from cuttlefish.previews.folder import copy_commit, remove_folder
-from cuttlefish.previews.names import container_name
+from cuttlefish.previews.names import container_name, preview_address
+from cuttlefish.previews.routing import APP_PORT, traefik_labels
 from cuttlefish.sandbox.container import APP_DIR, OWNER_LABEL, RUN_ID, RUN_LABEL, TICKET_LABEL
 from cuttlefish.sandbox.image import ensure_image
 from cuttlefish.sandbox.working_copy import WorkingCopy, ticket_dir
@@ -48,7 +49,6 @@ from cuttlefish.target_app import TargetAppConfig
 PREVIEW_LABEL = "cuttlefish.preview"
 FOLDER_LABEL = "cuttlefish.preview.folder"  # the host folder to remove with it
 COMMIT_LABEL = "cuttlefish.preview.commit"
-APP_PORT = 3000
 HEALTH_INTERVAL_S = 2
 HEALTH_RETRIES = 3
 KILL_GRACE_S = 10
@@ -88,15 +88,18 @@ async def start_preview(
     commit: str,
     data: PreviewDataSource,
     lifetime_s: int,
+    name: str | None = None,
 ) -> StartedPreview:
     """Start a preview of `commit` from the ticket's working copy, and return once its
     container is running; `preview_health()` says when the app is ready.
 
-    The container stops by itself after `lifetime_s` seconds, in case the worker never
-    stops it. If starting fails, nothing is left behind.
+    The container is called `name` (by default a new one from `container_name()`), so
+    a caller can record the name before starting it. It stops by itself after
+    `lifetime_s` seconds, in case the worker never stops it. If starting fails, nothing
+    is left behind.
     """
     settings = get_settings()
-    name = container_name(ticket_id, settings)
+    name = name or container_name(ticket_id, settings)
     folder = ticket_dir(ticket_id) / "previews" / name
     client = docker.from_env(timeout=settings.docker_timeout_s)
     container: Container | None = None
@@ -108,6 +111,7 @@ async def start_preview(
         options = container_options(
             name=name,
             ticket_id=ticket_id,
+            address=preview_address(ticket_id, settings),
             commit=commit,
             folder=folder,
             config=config,
@@ -129,6 +133,7 @@ def container_options(
     *,
     name: str,
     ticket_id: int,
+    address: str,
     commit: str,
     folder: Path,
     config: TargetAppConfig,
@@ -156,6 +161,7 @@ def container_options(
             TICKET_LABEL: str(ticket_id),
             COMMIT_LABEL: commit,
             FOLDER_LABEL: str(folder),
+            **traefik_labels(name, address, settings),
         },
         # Only what the app needs: nothing from the host's environment.
         "environment": {"PORT": str(APP_PORT), "CUTTLEFISH_PREVIEW": "1"},

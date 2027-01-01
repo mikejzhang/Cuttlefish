@@ -190,6 +190,12 @@ jobs:
           zstd -dc "$RUNNER_TEMP/sandbox-image.tar.zst" | docker load
           rm "$RUNNER_TEMP/sandbox-image.tar.zst"
 
+      # The preview tests reach a preview through Traefik, as visitors do (ADR-0006). It
+      # also creates the internal network previews join.
+      - name: Start Traefik
+        working-directory: .
+        run: docker compose -f deploy/compose.dev.yml up -d --wait traefik
+
       # Two workers (pytest-xdist): the runner has 4 CPUs and 16 GB, and each sandbox may
       # use 2 CPUs and 4 GB. Each worker has its own test database, and the first to
       # need the sandbox image builds it while the other waits (sandbox.image). Random

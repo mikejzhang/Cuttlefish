@@ -20,6 +20,12 @@ from cuttlefish.previews import remove_previews
 from cuttlefish.sandbox.container import RUN_ID
 
 # Re-exported so pytest finds them here too.
+from tests.api.conftest import client as client
+from tests.api.conftest import clock as clock
+from tests.api.conftest import owner as owner
+from tests.api.conftest import redactor as redactor
+from tests.api.conftest import requester as requester
+from tests.api.conftest import settings as settings
 from tests.sandbox.conftest import (
     _remove_this_runs_sandboxes as _remove_this_runs_sandboxes,  # pyright: ignore[reportPrivateUsage]
 )
