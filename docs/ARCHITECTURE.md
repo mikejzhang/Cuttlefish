@@ -103,6 +103,7 @@ implement_graph:  model ⇄ tools  →  verify (4 checks, plain code)  → (all 
 - **Each run has its own thread ID**, for example `ticket-42-implement-2`. The number increases each time a ticket re-enters a stage (after a rejection, a send-back or a retry), so a new run never continues an old one.
 - **Verification is plain code.** The `verify` node runs the four checks in 7.5 and reads their exit codes. It makes no model call.
 - **Limits are edges.** Attempt and spend limits, and the *Needs owner* exit (7.4a), are conditions on edges, checked in code.
+- **Re-verifying (7.7) is plain code, not a graph** (`worker/reverify.py`). It makes no model call: it saves the verified change in refs, fetches the latest code from the mirror, applies the change on it as one commit, moves the ticket's base commit there and runs `verify` again. Every step can be repeated, so after a crash or a pause it simply starts again from the saved change.
 - **The `model ⇄ tools` loop is our own harness**, written once and reused by both graphs with different prompts and tool permissions ([ADR-0005](adr/0005-own-agent-harness.md)).
 
 ### 4.3 Resume after a crash (section 8)

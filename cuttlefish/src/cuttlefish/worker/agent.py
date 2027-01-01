@@ -72,6 +72,7 @@ from cuttlefish.lifecycle.transitions import transition
 from cuttlefish.sandbox import FrozenTest, WorkingCopy, WorkingCopyError, WritePolicy
 from cuttlefish.sandbox.git import git
 from cuttlefish.tracing import get_tracer, record_step
+from cuttlefish.worker.reverify import run_reverify
 
 __all__ = [
     "FAILED_REASON",
@@ -153,8 +154,9 @@ async def agent_step(deps: WorkerDeps) -> bool:
             await run_stage(deps, ticket.id, SPECIFY)
         case State.IMPLEMENTING | State.VERIFYING:
             await run_stage(deps, ticket.id, IMPLEMENT)
+        case State.RE_VERIFYING:
+            await run_reverify(deps, ticket.id)
         case _:
-            # Re-verifying arrives with approvals in milestone 4; nothing queues it yet.
             logger.warning("Ticket %s is %s; this worker doesn't run it", ticket.id, ticket.state)
             return False
     return True
