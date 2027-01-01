@@ -1,7 +1,7 @@
 """SQLAlchemy models. Alembic reads `Base.metadata` from here.
 
 The tables from ARCHITECTURE.md section 7, added by the milestones that use them.
-Still to come: rejections, previews and pull requests.
+Still to come: rejections and previews.
 
 Only `cuttlefish.lifecycle.transitions` writes `Ticket.state`, `queued_for`,
 `queued_at` and the counters.
@@ -36,9 +36,12 @@ from cuttlefish.lifecycle.states import Actor, Stage, State
 __all__ = [
     "AcceptanceTest",
     "ApprovalMode",
+    "ApprovedChange",
     "Base",
     "ModelCall",
     "OwnerSettings",
+    "PullRequest",
+    "PullRequestStatus",
     "Screenshot",
     "Ticket",
     "TicketTransition",
@@ -69,6 +72,16 @@ class ApprovalMode(StrEnum):
     REQUESTER_CONFIRMS = "requester_confirms"
     OWNER_ALONE = "owner_alone"
     EITHER = "either"
+
+
+class PullRequestStatus(StrEnum):
+    """Where a ticket's pull request is (7.7). *Opening* until GitHub has given it a
+    number, so a crash part-way is finished, not repeated."""
+
+    OPENING = "opening"
+    OPEN = "open"
+    MERGED = "merged"
+    CLOSED = "closed"
 
 
 def _values(enum: type[StrEnum]) -> list[str]:
@@ -316,4 +329,64 @@ class OwnerSettings(Base):
             name="limits_positive",
         ),
         CheckConstraint("system_fault_minutes >= 1", name="system_fault_minutes_positive"),
+    )
+
+
+class ApprovedChange(Base):
+    """A change that passed re-verification on the latest code (7.7), written in the
+    same transaction as the ticket's move to *Approved*.
+
+    It holds everything the pull request needs, so the API never reads the worker's
+    working copy: the commit the change was rebased onto, and the change itself as a
+    binary diff from it, the acceptance test included. A ticket re-verified again after
+    going back to implementing gets a new row; the latest is the one that counts.
+    """
+
+    __tablename__ = "approved_changes"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    base_commit: Mapped[str] = mapped_column(String(64))
+    diff: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)  # `git diff --binary`
+    # Change size without the acceptance tests folder, and whether it is large (7.7).
+    files_changed: Mapped[int]
+    lines_changed: Mapped[int]
+    large: Mapped[bool]
+    summary: Mapped[str] = mapped_column(Text)  # plain language, for the pull request
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    __table_args__ = (Index("ix_approved_changes_ticket_id", "ticket_id"),)
+
+
+class PullRequest(Base):
+    """A ticket's pull request on the target app's repository (7.7, ADR-0010).
+
+    At most one per ticket, enforced by the unique ticket: the row is written before
+    the pull request is created on GitHub, so a crash part-way is finished, never
+    repeated.
+    """
+
+    __tablename__ = "pull_requests"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), unique=True
+    )
+    approved_change_id: Mapped[int] = mapped_column(ForeignKey("approved_changes.id"))
+    branch: Mapped[str] = mapped_column(String(255))
+    head_commit: Mapped[str | None] = mapped_column(String(64))
+    number: Mapped[int | None]
+    url: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[PullRequestStatus] = mapped_column(
+        _text_enum(PullRequestStatus, "pull_request_status")
+    )
+    large: Mapped[bool]
+    # The owner's reason when it was closed without merging, if they gave one.
+    closed_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("status = 'opening' OR number IS NOT NULL", name="opened_has_number"),
+        Index("ix_pull_requests_status", "status"),
     )
