@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from cuttlefish.api.live import TicketListener
 from cuttlefish.api.redaction import Redactor
 from cuttlefish.config import Settings
+from cuttlefish.github.app import GitHubApp
+from cuttlefish.github.background import GitHubTasks
 from cuttlefish.request_types import RequestType
 
 
@@ -21,3 +23,7 @@ class Services:
     sessions: async_sessionmaker[AsyncSession] | None = None
     redactor: Redactor | None = None
     listener: TicketListener | None = None  # set at start-up
+    # The GitHub App, if configured (ADR-0010), and its background task, started with
+    # the app unless the caller turned it off.
+    github: GitHubApp | None = None
+    github_tasks: GitHubTasks | None = None

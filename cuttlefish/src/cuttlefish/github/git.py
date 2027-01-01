@@ -33,16 +33,21 @@ def token_env(token: str | None) -> dict[str, str]:
 
 
 async def git_with_token(
-    *args: str, cwd: Path | None = None, token: str | None, input: bytes | None = None
+    *args: str,
+    cwd: Path | None = None,
+    token: str | None,
+    input: bytes | None = None,
+    env: dict[str, str] | None = None,
 ) -> str:
-    """Run git with the token and return its standard output. Raises `GitError`, whose
-    message has git's arguments and error output, never the token."""
+    """Run git with the token (None for a local run) and any extra environment
+    variables, and return its standard output. Raises `GitError`, whose message has
+    git's arguments and error output, never the token."""
     process = await asyncio.create_subprocess_exec(
         "git",
         *SAFE_OPTIONS,
         *args,
         cwd=cwd,
-        env=token_env(token),
+        env=token_env(token) | (env or {}),
         stdin=asyncio.subprocess.PIPE if input is not None else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,

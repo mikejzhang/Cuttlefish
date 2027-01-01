@@ -43,9 +43,11 @@ def settings(tmp_path: Path, private_key: str, remote: tuple[Path, str]) -> Sett
 
 
 @pytest.fixture
-def fake_github(settings: Settings, private_key: str) -> FakeGitHub:
+def fake_github(settings: Settings, private_key: str, remote: tuple[Path, str]) -> FakeGitHub:
     assert settings.github_repository
-    return FakeGitHub(repository=settings.github_repository, private_key=private_key)
+    return FakeGitHub(
+        repository=settings.github_repository, private_key=private_key, remote=remote[0]
+    )
 
 
 @pytest_asyncio.fixture
