@@ -6,7 +6,7 @@ ticket back on, and the owner's note or message. A partial unique index keeps at
 one comment waiting or flagged per ticket.
 
 Revision ID: 298c722af022
-Revises: 3a4fbb5a4d47
+Revises: 51715d349250
 Create Date: 2027-01-01 11:45:13.657328
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "298c722af022"
-down_revision: str | Sequence[str] | None = "3a4fbb5a4d47"
+down_revision: str | Sequence[str] | None = "51715d349250"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

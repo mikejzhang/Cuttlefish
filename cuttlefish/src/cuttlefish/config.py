@@ -103,6 +103,43 @@ class Settings(BaseSettings):
     classify_max_tokens: int = 1_000
     classify_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
 
+    # GitHub (ADR-0010): only the API uses these. The API signs in as the GitHub App
+    # installed on the target app's repository, keeps a mirror of it, opens pull requests
+    # and follows them. Without the app ID, private key and repository, it does none of
+    # that. Setup: docs/github-app-setup.md.
+    github_app_id: str | None = None
+    github_app_private_key: SecretStr | None = None  # the PEM text, not a path
+    github_repository: str | None = None  # owner/name
+    github_webhook_secret: SecretStr | None = None
+    github_api_url: str = "https://api.github.com"
+    # Where git fetches and pushes. Unset: https://github.com/<repository>.git.
+    github_git_url: str | None = None
+    # The bare mirror of the target app that the API fetches into and the worker reads
+    # (ARCHITECTURE.md 6). Unset: ~/.cuttlefish/mirrors/<database name>, like the
+    # workspaces, so worktrees side by side keep their own.
+    mirror_dir: Path | None = None
+    # How often the API opens pull requests for approved tickets.
+    github_poll_seconds: float = 5.0
+    # How often the API refreshes the mirror and checks open pull requests, catching any
+    # webhook it missed (ADR-0010).
+    github_sync_seconds: float = 300.0
+    # The portal's public address, for links in pull requests. No trailing slash.
+    public_url: str = "http://localhost:5173"
+
+    @property
+    def github_configured(self) -> bool:
+        return bool(self.github_app_id and self.github_app_private_key and self.github_repository)
+
+    def resolved_mirror_dir(self) -> Path:
+        if self.mirror_dir is not None:
+            return self.mirror_dir
+        return Path.home() / ".cuttlefish" / "mirrors" / self.database_name
+
+    def resolved_github_git_url(self) -> str:
+        if self.github_git_url is not None:
+            return self.github_git_url
+        return f"https://github.com/{self.github_repository}.git"
+
     @property
     def database_name(self) -> str:
         return make_url(self.database_url).database or "cuttlefish"
