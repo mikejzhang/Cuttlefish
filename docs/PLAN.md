@@ -121,7 +121,7 @@ A ticket goes from a report to a merged pull request. The Previews package gives
 | Package | Repository | Owns |
 | --- | --- | --- |
 | **Previews** | Cuttlefish | `cuttlefish/src/cuttlefish/previews/`; `cuttlefish/src/cuttlefish/worker/previews.py` (the preview and timer loop); `cuttlefish/src/cuttlefish/api/routes/previews.py`; `portal/src/components/Preview*`; Traefik in `deploy/compose.dev.yml` and `deploy/traefik/`; `.github/workflows/ci.yml`; a migration adding `previews` |
-| **Approval** | Cuttlefish | `cuttlefish/src/cuttlefish/api/routes/decisions.py`; `cuttlefish/src/cuttlefish/worker/decisions.py` (the decision loop); `cuttlefish/src/cuttlefish/worker/agent.py` and `cuttlefish/src/cuttlefish/harness/prompts.py`; the owner's override move in `cuttlefish/src/cuttlefish/lifecycle/rules.py`; `portal/src/components/Decision*`; a migration adding `rejections` |
+| **Approval** | Cuttlefish | `cuttlefish/src/cuttlefish/api/routes/decisions.py`; `cuttlefish/src/cuttlefish/worker/decisions.py` (the decision loop); `cuttlefish/src/cuttlefish/worker/agent.py` and `cuttlefish/src/cuttlefish/harness/prompts.py`; the owner's override move and the attempt reset on rejection in `cuttlefish/src/cuttlefish/lifecycle/rules.py`; `portal/src/components/Decision*`; a migration adding `rejections` |
 | **GitHub** | Cuttlefish | `cuttlefish/src/cuttlefish/github/`; `cuttlefish/src/cuttlefish/changes.py`; `cuttlefish/src/cuttlefish/worker/reverify.py`; `cuttlefish/src/cuttlefish/api/routes/github.py`; `portal/src/components/PullRequest*`; a migration adding `approved_changes` and `pull_requests`; a new test file in `cuttlefish/tests/e2e/`; `docs/github-app-setup.md` |
 
 There is no stand-in package: the stand-in already has the preview login route (contract section 3) and CI. The demo plants a bug in the stand-in's `main` through an ordinary pull request; tests and the evaluation pin a commit, so they are unaffected. No package owns the rest of `lifecycle/`, `sandbox/`, `target_app/`, `evaluation/` or `.github/workflows/nightly.yml`. Changing them needs the owner's agreement first.
@@ -154,6 +154,8 @@ Each package's tests go under `cuttlefish/tests/<package>/` (`previews`, `approv
 
 **Spec 0.14**, merged with this plan: while paused, triage, classifying rejection comments, previews and pull request tracking carry on (7.9); the owner can override a rejection's classification until the new run starts (7.7, section 8).
 
+**Spec 0.15**, agreed while planning Approval: while a rejection comment is flagged, only the owner decides, in every mode, and may treat it as a rejection, approve anyway, or dismiss it with a message to the requester; a rejection resets the attempt count (7.4, 7.7).
+
 ### Interfaces
 
 **A′. What a run is told (Approval provides, GitHub writes one kind).** Extends milestone 3's interface A. When a stage run starts, the reason of the ticket's latest move into *Queued* goes into the run's first message, depending on who made it:
@@ -169,7 +171,7 @@ Each package's tests go under `cuttlefish/tests/<package>/` (`previews`, `approv
 
 **J. Running *Re-verifying* (GitHub provides).** `async def run_reverify(deps: WorkerDeps, ticket_id: int) -> None` in `cuttlefish.worker.reverify`. GitHub adds `case State.RE_VERIFYING: await run_reverify(deps, ticket.id)` to `agent_step()` and changes nothing else in `agent.py`.
 
-**K. Who decides (Approval).** From *Preview ready*, by the owner's approval mode (7.7): *requester confirms*: the ticket's own requester; *owner decides alone*: the owner; *either can approve*: the ticket's requester or the owner. From *Expired, no response*: the owner, in every mode. Anyone else gets 403; a wrong state gets 409.
+**K. Who decides (Approval).** From *Preview ready*, by the owner's approval mode (7.7): *requester confirms*: the ticket's own requester; *owner decides alone*: the owner; *either can approve*: the ticket's requester or the owner. From *Expired, no response*, and while a rejection comment is flagged for the owner: the owner, in every mode (spec 0.15). Anyone else gets 403; a wrong state gets 409.
 
 **L. The ticket page (all three).** Each package serves its own endpoint (`GET /api/tickets/{id}/preview`, `/decision`, `/pull-request`) and draws its own component, filtered by the viewer's visibility as the ticket page is. Every change a component shows is written with a timeline event through `record_step()` or `transition()`, so milestone 3's live stream (interface E) refreshes the page.
 
@@ -208,7 +210,8 @@ Each package's tests go under `cuttlefish/tests/<package>/` (`previews`, `approv
 - The decision loop in the worker, like triage: one gateway call per comment (stage `classify`, a small output limit, structured output), returning a route and a one-sentence reason:
   - *fix is wrong*: *Queued, to implement*; *misunderstood the bug*: *Queued, to specify*; either becomes *Rejected (final)* at the rejection limit. The move's actor is the person who rejected, its reason the comment.
   - *anything else*, or a refused or unaffordable call: the ticket stays where it is, flagged for the owner, and the requester is told the owner will review the comment.
-- The owner resolves a flagged comment (one of the two routes, or dismiss so the requester can decide again), and can switch a queued rejection to the other route until the run starts: the new owner move *Queued* → *Queued* in `rules.py` (spec 0.14).
+- The owner resolves a flagged comment: one of the two routes, optionally with a note for the agent, or dismiss it with a message to the requester, who can then decide again (approving anyway arrives with 4.5). The owner can also switch a queued rejection to the other route until the run starts: the new owner move *Queued* → *Queued* in `rules.py` (spec 0.14).
+- Both rejection moves reset the attempt count, so a revision gets fresh attempts (spec 0.15): a one-line change to those moves in `rules.py`.
 - The classification and its reason are on the timeline. The next run is told why it is running (interface A′).
 - The portal: a reject form for whoever may decide, and the owner's view of flagged comments.
 
@@ -217,7 +220,7 @@ Each package's tests go under `cuttlefish/tests/<package>/` (`previews`, `approv
 ⇒ **Pull request 1: reject, classify and send back.**
 
 **4.5 Approve and the large-change mark** (after GitHub's first pull request merges).
-- `POST /api/tickets/{id}/approve`, allowed by interface K: `refresh_mirror()` (interface G), then *Queued, to re-verify*. Approvals during a pause stay queued (7.9).
+- `POST /api/tickets/{id}/approve`, allowed by interface K: `refresh_mirror()` (interface G), then *Queued, to re-verify*. Approvals during a pause stay queued (7.9). The owner approving while a comment is flagged settles that comment.
 - When a ticket reaches *Preview ready*, its change size (interface H) is recorded in an owner-visible `change_size` event, and the ticket page marks a large change prominently (7.7).
 - The portal: approve beside reject, saying who can decide in the current mode.
 

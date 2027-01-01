@@ -21,7 +21,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from cuttlefish.api.identity import MIN_KEY_BYTES
 from cuttlefish.api.live import TicketListener, conninfo
 from cuttlefish.api.redaction import Redactor
-from cuttlefish.api.routes import auth, controls, events, me, request_types, tickets
+from cuttlefish.api.routes import auth, controls, decisions, events, me, request_types, tickets
 from cuttlefish.api.routes.tickets import SubmissionErrors, SubmissionRejected
 from cuttlefish.api.services import Services
 from cuttlefish.api.static import portal_router
@@ -96,6 +96,7 @@ def create_app(
     app.include_router(tickets.router)
     app.include_router(events.router)
     app.include_router(controls.router)
+    app.include_router(decisions.router)
     app.include_router(portal_router(settings.portal_dist))  # last: it catches every other path
     return app
 

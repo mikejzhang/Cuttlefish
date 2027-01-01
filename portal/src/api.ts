@@ -113,6 +113,40 @@ export interface Done {
   state: string;
 }
 
+/** A rejection comment and what became of it (7.7). */
+export interface RejectionView {
+  id: number;
+  author: Role;
+  comment: string;
+  status: "waiting" | "flagged" | "sent_back" | "final" | "dismissed" | "dropped";
+  classification: "fix_is_wrong" | "misunderstood" | "other" | null;
+  classification_reason: string | null;
+  route: "implement" | "specify" | null;
+  // The owner's message to the requester (dismissed), or, for the owner, their note for
+  // the agent.
+  owner_note: string | null;
+  created_at: string;
+  settled_at: string | null;
+}
+
+/** Deciding on a verified change (7.7): who decides, what the viewer may do, and the
+ * rejections so far. */
+export interface Decision {
+  state: string;
+  approval_mode: "requester_confirms" | "owner_alone" | "either";
+  who_decides: string | null;
+  can_reject: boolean;
+  can_resolve: boolean;
+  can_reroute: boolean;
+  rejections_used: number;
+  rejection_limit: number;
+  rejections: RejectionView[];
+}
+
+export type Resolution =
+  | { route: "implement" | "specify"; note?: string }
+  | { route: "dismiss"; message: string };
+
 export interface FieldError {
   field: string;
   message: string;
@@ -217,6 +251,14 @@ export const api = {
   overrideTriage: (id: number, reason: string) =>
     sendJson<Done>(`/api/tickets/${id}/override-triage`, "POST", { reason }),
   resubmit: (id: number, form: FormData) => submitForm<Done>(`/api/tickets/${id}/resubmit`, form),
+
+  decision: (id: number) => request<Decision>(`/api/tickets/${id}/decision`),
+  reject: (id: number, comment: string) =>
+    sendJson<RejectionView>(`/api/tickets/${id}/reject`, "POST", { comment }),
+  resolve: (id: number, rejectionId: number, resolution: Resolution) =>
+    sendJson<RejectionView>(`/api/tickets/${id}/rejections/${rejectionId}/resolve`, "POST", resolution),
+  reroute: (id: number, stage: "implement" | "specify", note: string) =>
+    sendJson<RejectionView>(`/api/tickets/${id}/reroute`, "POST", { stage, note }),
 
   /** The ticket's live stream (server-sent events), starting after the given event. */
   ticketEventsUrl: (id: number, after: number) => `/api/tickets/${id}/events?after=${after}`,

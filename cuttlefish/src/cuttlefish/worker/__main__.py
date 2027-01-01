@@ -1,8 +1,8 @@
 """`cuttlefish-worker` (or `python -m cuttlefish.worker`): the worker process.
 
-It runs two loops side by side (ARCHITECTURE.md 10): the **agent loop**, one ticket at
-a time through the agent stages, and the **triage loop**, new reports right away. The
-timer loop comes in milestone 5.
+It runs its loops side by side (ARCHITECTURE.md 10): the **agent loop**, one ticket at
+a time through the agent stages; the **triage loop**, new reports right away; and the
+**decision loop**, rejection comments right away. The timer loop comes in milestone 5.
 
 On SIGTERM or SIGINT it stops cleanly: the current stage halts before its next node,
 with its checkpoint saved, and the next start resumes it.
@@ -20,6 +20,7 @@ from cuttlefish.harness.checkpoints import open_checkpointer
 from cuttlefish.harness.sandbox import DockerSandboxBackend, SandboxBackend
 from cuttlefish.tracing import setup_tracing
 from cuttlefish.worker.agent import WorkerDeps, agent_step
+from cuttlefish.worker.decisions import decision_step
 from cuttlefish.worker.faults import FaultWatch
 from cuttlefish.worker.triage import triage_step
 
@@ -35,7 +36,7 @@ async def run_worker(
     backend: SandboxBackend | None = None,
     stop: asyncio.Event | None = None,
 ) -> None:
-    """Run both loops until `stop` is set. `backend` defaults to Docker sandboxes."""
+    """Run the loops until `stop` is set. `backend` defaults to Docker sandboxes."""
     engine = create_engine(settings.database_url)
     sessions = create_session_factory(engine)
     client, model = make_client(settings)
@@ -51,7 +52,7 @@ async def run_worker(
                 stop=stop or asyncio.Event(),
             )
             logger.info("Worker started, model %s", model)
-            await asyncio.gather(_agent_loop(deps), _triage_loop(deps))
+            await asyncio.gather(_agent_loop(deps), _triage_loop(deps), _decision_loop(deps))
     finally:
         await engine.dispose()
     logger.info("Worker stopped")
@@ -83,6 +84,18 @@ async def _triage_loop(deps: WorkerDeps) -> None:
             worked = await triage_step(deps, skip)
         except Exception:
             logger.exception("The triage loop failed; trying again shortly")
+            worked = False
+        if not worked:
+            await _wait(deps)
+
+
+async def _decision_loop(deps: WorkerDeps) -> None:
+    while not deps.stop.is_set():
+        try:
+            worked = await decision_step(deps)
+        except Exception:
+            # The comment stays waiting; the next round tries it again (spec 7.7).
+            logger.exception("The decision loop failed; trying again shortly")
             worked = False
         if not worked:
             await _wait(deps)
