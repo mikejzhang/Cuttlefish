@@ -65,6 +65,9 @@ SECTION_8: set[Key] = {
     (S.EXPIRED_NO_RESPONSE, S.QUEUED, Q.IMPLEMENT, OWN),
     (S.EXPIRED_NO_RESPONSE, S.QUEUED, Q.SPECIFY, OWN),
     (S.EXPIRED_NO_RESPONSE, S.REJECTED_FINAL, None, OWN),
+    # Owner overrides a rejection's classification (7.7)
+    (S.QUEUED, S.QUEUED, Q.IMPLEMENT, OWN),
+    (S.QUEUED, S.QUEUED, Q.SPECIFY, OWN),
     (S.RE_VERIFYING, S.QUEUED, Q.IMPLEMENT, SYS),
     (S.RE_VERIFYING, S.FAILED, None, SYS),
     (S.RE_VERIFYING, S.NEEDS_OWNER, None, SYS),
@@ -119,10 +122,12 @@ def snapshot(
 
 def snapshot_allowing(key: Key) -> TicketSnapshot:
     """A ticket for which the move in `key` passes its guard."""
-    from_state, to_state, _, _ = key
+    from_state, to_state, stage, _ = key
     queued_for = None
-    if from_state is S.QUEUED:
-        stages = [stage for stage, state in STAGE_STATE.items() if state is to_state]
+    if from_state is S.QUEUED and to_state is S.QUEUED:  # an override: from the other stage
+        queued_for = Q.SPECIFY if stage is Q.IMPLEMENT else Q.IMPLEMENT
+    elif from_state is S.QUEUED:
+        stages = [each for each, state in STAGE_STATE.items() if state is to_state]
         queued_for = stages[0] if stages else Q.SPECIFY
     last_attempt = (from_state, to_state) == (S.VERIFYING, S.FAILED)
     last_rejection = to_state is S.REJECTED_FINAL
