@@ -5,8 +5,8 @@ status, when it became ready and expires, and why it stopped. A partial unique i
 keeps one active preview (requested, starting or running) per ticket.
 
 Revision ID: b631a401ffa6
-Revises: 3a4fbb5a4d47
-Create Date: 2027-01-01 11:41:52.073616
+Revises: 298c722af022
+Create Date: 2027-01-01 11:50:00.000000
 """
 
 from collections.abc import Sequence
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b631a401ffa6"
-down_revision: str | Sequence[str] | None = "3a4fbb5a4d47"
+down_revision: str | Sequence[str] | None = "298c722af022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

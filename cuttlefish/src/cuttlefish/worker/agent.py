@@ -20,8 +20,9 @@ On resume, the working copy is reset to the commit the latest checkpoint recorde
 
 Each stage run is the root span of its own trace (ARCHITECTURE.md 9, PLAN.md interface
 D), with the ticket, the stage and the run number; a run resumed after a restart or an
-unpause starts a new trace with the same attributes. A fresh run's first message
-carries the owner's note when the owner queued the ticket with one (interface A).
+unpause starts a new trace with the same attributes. A fresh run's first message says
+why it is running (PLAN.md interface A'): the owner's note, a rejection comment, or why
+re-verifying failed, read from the ticket's latest move into *Queued* (`run_brief()`).
 """
 
 # LangGraph ships without type information, so its calls look partly unknown.
@@ -42,7 +43,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.config import Settings
-from cuttlefish.db.models import AcceptanceTest, Ticket, TicketTransition, Visibility
+from cuttlefish.db.models import (
+    AcceptanceTest,
+    Rejection,
+    Ticket,
+    TicketTransition,
+    Visibility,
+)
 from cuttlefish.gateway import ModelGateway
 from cuttlefish.harness import implement, specify
 from cuttlefish.harness.checkpoints import checkpoint_config
@@ -51,6 +58,7 @@ from cuttlefish.harness.loop import user_message
 from cuttlefish.harness.prompts import (
     IMPLEMENT_SYSTEM,
     SPECIFY_SYSTEM,
+    RunBrief,
     implement_task,
     specify_task,
     system_blocks,
@@ -74,6 +82,7 @@ from cuttlefish.sandbox.git import git
 from cuttlefish.tracing import get_tracer, record_step
 
 __all__ = [
+    "DECIDING_STATES",
     "FAILED_REASON",
     "IMPLEMENT",
     "NEEDS_OWNER_REASON",
@@ -82,7 +91,7 @@ __all__ = [
     "WorkerDeps",
     "agent_step",
     "frozen_test",
-    "owner_note",
+    "run_brief",
     "run_number",
 ]
 
@@ -94,6 +103,10 @@ NEEDS_OWNER_REASON = "The fix needs the app's developer. They have been told wha
 FAILED_REASON = (
     "We couldn't fix this automatically. The app's developer has the details and can try again."
 )
+
+# Where a person decides on a verified change (7.7); a move into *Queued* from one of
+# these is a rejection, whose reason is the comment.
+DECIDING_STATES = frozenset({State.PREVIEW_READY, State.EXPIRED_NO_RESPONSE})
 
 type Graph = CompiledStateGraph[StageState, StageContext, StageState, StageState]
 
@@ -177,7 +190,11 @@ async def run_stage(deps: WorkerDeps, ticket_id: int, spec: StageSpec) -> None:
         run = await run_number(session, ticket_id, spec)
         owner = await load_owner_settings(session)
         frozen = await frozen_test(session, ticket_id) if spec is IMPLEMENT else None
-        note = await owner_note(session, ticket_id)
+        brief = await run_brief(session, ticket_id)
+        if spec is SPECIFY and brief.rejection_comment:
+            previous = await frozen_test(session, ticket_id)  # the one that got it wrong
+            if previous is not None:
+                brief = replace(brief, previous_test=(previous.path, previous.content))
     if spec is IMPLEMENT and frozen is None:
         raise RuntimeError(f"Ticket {ticket_id} is implementing without a frozen test")
 
@@ -190,7 +207,7 @@ async def run_stage(deps: WorkerDeps, ticket_id: int, spec: StageSpec) -> None:
     with get_tracer().start_as_current_span(
         f"stage {spec.name}", context=Context(), attributes=attributes
     ):
-        await _run_stage(deps, ticket, spec, run, owner.attempt_limit, frozen, note)
+        await _run_stage(deps, ticket, spec, run, owner.attempt_limit, frozen, brief)
 
 
 async def _run_stage(
@@ -200,7 +217,7 @@ async def _run_stage(
     run: int,
     attempt_limit: int,
     frozen: FrozenTest | None,
-    note: str | None,
+    brief: RunBrief,
 ) -> None:
     ticket_id = ticket.id
     graph = spec.graph(deps.checkpointer)
@@ -216,7 +233,7 @@ async def _run_stage(
         await copy.reset_to(resumed["commit"])  # files back to the checkpoint's (4.3)
         start = None
     else:
-        start = await _start(spec, ticket, copy, frozen, note)
+        start = await _start(spec, ticket, copy, frozen, brief)
 
     tree = await git("ls-tree", "-r", "-z", "--name-only", copy.base_commit, cwd=copy.path)
     files = [name for name in tree.split("\0") if name]
@@ -440,18 +457,52 @@ async def _save_tests(
     await session.flush()
 
 
-async def owner_note(session: AsyncSession, ticket_id: int) -> str | None:
-    """The owner's note for the run starting now: the reason of the ticket's latest move
-    into *Queued*, if the owner made it (PLAN.md interface A)."""
-    latest = await session.scalar(
-        select(TicketTransition)
-        .where(TicketTransition.ticket_id == ticket_id, TicketTransition.to_state == State.QUEUED)
-        .order_by(TicketTransition.id.desc())
-        .limit(1)
-    )
-    if latest is None or latest.actor is not Actor.OWNER:
-        return None
-    return latest.reason.strip() or None
+async def run_brief(session: AsyncSession, ticket_id: int) -> RunBrief:
+    """Why the run starting now is running (PLAN.md interface A'), from the ticket's
+    latest move into *Queued*, by who made it:
+
+    - from *Preview ready* or *Expired, no response*: a rejection, whoever made it; the
+      reason is the comment (data), and the owner's note given when settling a flagged
+      comment comes with it;
+    - from *Queued*: the owner switched a rejection's route (7.7); the reason is the
+      owner's note, and the rejection before it still applies;
+    - from *Re-verifying*, by the system: why re-verifying the approved change failed;
+    - by the owner from anywhere else (retry, send back, override triage): their note.
+    """
+    moves = (
+        await session.scalars(
+            select(TicketTransition)
+            .where(
+                TicketTransition.ticket_id == ticket_id, TicketTransition.to_state == State.QUEUED
+            )
+            .order_by(TicketTransition.id.desc())
+        )
+    ).all()
+    notes: list[str] = []
+    for move in moves:
+        if move.from_state is State.QUEUED:  # an override, on top of the rejection below
+            notes.insert(0, move.reason)
+            continue
+        if move.from_state in DECIDING_STATES:
+            settled = await session.scalar(
+                select(Rejection.owner_note)
+                .where(Rejection.ticket_id == ticket_id, Rejection.route.is_not(None))
+                .order_by(Rejection.id.desc())
+                .limit(1)
+            )
+            if settled:
+                notes.insert(0, settled)
+            return RunBrief(owner_note=_joined(notes), rejection_comment=move.reason.strip())
+        if move.from_state is State.RE_VERIFYING and move.actor is Actor.SYSTEM:
+            return RunBrief(owner_note=_joined(notes), reverify_failure=move.reason.strip())
+        if move.actor is Actor.OWNER:
+            notes.insert(0, move.reason)
+        break
+    return RunBrief(owner_note=_joined(notes))
+
+
+def _joined(notes: list[str]) -> str | None:
+    return "\n\n".join(note.strip() for note in notes if note.strip()) or None
 
 
 async def frozen_test(session: AsyncSession, ticket_id: int) -> FrozenTest | None:
@@ -487,20 +538,20 @@ async def _start(
     ticket: Ticket,
     copy: WorkingCopy,
     frozen: FrozenTest | None,
-    note: str | None,
+    brief: RunBrief,
 ) -> StageState:
     """A fresh run's first state. Specify starts from the base commit, Implement from
     the working copy as Specify left it (with the test in it)."""
     if spec is SPECIFY:
         await copy.reset_to(copy.base_commit)
         rules = (await copy.config()).rules
-        task = specify_task(ticket.intake, rules.acceptance_tests_dir, note)
+        task = specify_task(ticket.intake, rules.acceptance_tests_dir, brief)
         return StageState(
             ticket_id=ticket.id, messages=[user_message(task)], commit=copy.base_commit
         )
     if frozen is None:
         raise RuntimeError(f"Ticket {ticket.id} has no frozen acceptance test")
-    task = implement_task(ticket.intake, frozen.path, frozen.content, note)
+    task = implement_task(ticket.intake, frozen.path, frozen.content, brief)
     return StageState(
         ticket_id=ticket.id,
         messages=[user_message(task)],
