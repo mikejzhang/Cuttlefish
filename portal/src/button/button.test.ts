@@ -105,6 +105,15 @@ describe("install", () => {
     expect(message.textContent).toMatch(/Couldn't open the bug report form/);
     expect(button.disabled).toBe(false);
   });
+
+  it("darkens on hover only for pointers that can hover, so a tap on a phone doesn't stick", () => {
+    const button = install(OPTIONS);
+    const css = (button.getRootNode() as ShadowRoot).querySelector("style")?.textContent ?? "";
+    // Every :hover rule sits inside the hover media query, and there is at least one.
+    const outside = css.replace(/@media \(hover: hover\) \{[^{}]*\{[^{}]*\}[^{}]*\}/g, "");
+    expect(css).toMatch(/@media \(hover: hover\) \{\s*button:hover/);
+    expect(outside).not.toMatch(/:hover/);
+  });
 });
 
 describe("optionsFromScript", () => {

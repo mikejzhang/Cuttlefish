@@ -38,6 +38,7 @@ export function PauseToggle() {
       type="button"
       className="secondary"
       disabled={toggle.isPending}
+      aria-busy={toggle.isPending}
       title={toggle.error ? `Couldn't change it: ${toggle.error.message}` : undefined}
       onClick={() => {
         toggle.mutate(!paused);

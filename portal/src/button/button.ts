@@ -20,14 +20,14 @@ const STYLE = `
   }
   button {
     font: inherit; font-weight: 600; color: #fff; background: #2f4858;
-    border: 0; border-radius: 999px; padding: 10px 16px; cursor: pointer;
+    border: 1px solid transparent; border-radius: 999px; padding: 10px 16px; cursor: pointer;
     box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
   }
-  button:hover { background: #22343f; }
+  @media (hover: hover) { button:hover { background: #22343f; } }
   button:focus-visible { outline: 3px solid #f2a541; outline-offset: 2px; }
   button[disabled] { opacity: 0.7; cursor: progress; }
   .message {
-    margin: 0; max-width: 260px; padding: 8px 10px; border-radius: 6px;
+    margin: 0; max-width: 260px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px;
     color: #5c1010; background: #fde8e8; box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
   }
 `;

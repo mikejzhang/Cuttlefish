@@ -137,7 +137,7 @@ function ControlForm({ ticket, control, onDone }: { ticket: TicketDetail; contro
           Couldn't do that: {act.error.message}
         </p>
       )}
-      <button type="submit" disabled={missing || act.isPending}>
+      <button type="submit" disabled={missing || act.isPending} aria-busy={act.isPending}>
         {act.isPending ? "Working…" : control.label}
       </button>
     </form>
