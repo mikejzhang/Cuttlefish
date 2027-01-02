@@ -1,10 +1,13 @@
-// Groups of ticket states for the list's filter (spec section 8). The API sends each
-// ticket's label; these are only the state values to ask for.
+// The list's filters: groups of ticket states (spec section 8), and for the owner the
+// tickets with a rejection comment to review (7.7, 7.9). The API sends each ticket's
+// label; these are only what to ask for.
 
 export interface StateFilter {
   value: string;
   label: string;
   states?: string[];
+  commentToReview?: boolean;
+  ownerOnly?: boolean;
 }
 
 export const STATE_FILTERS: StateFilter[] = [
@@ -33,6 +36,7 @@ export const STATE_FILTERS: StateFilter[] = [
       "cancelled",
     ],
   },
+  { value: "comment-to-review", label: "Comment to review", commentToReview: true, ownerOnly: true },
 ];
 
 // What each state means for the person who reported it, in plain words (task 3.9). The

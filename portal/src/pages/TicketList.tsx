@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api";
+import { CommentToReviewTag } from "../components/CommentToReviewTag";
 import { SystemFaultTag } from "../components/SystemFaultTag";
 import { formatDateTime } from "../format";
 import { useIsOwner } from "../me";
@@ -13,12 +14,13 @@ const REFRESH_MS = 10_000;
 export function TicketList() {
   const [params, setParams] = useSearchParams();
   const isOwner = useIsOwner();
-  const filter = params.get("state") ?? "";
-  const states = STATE_FILTERS.find((option) => option.value === filter)?.states;
+  const options = STATE_FILTERS.filter((option) => isOwner || !option.ownerOnly);
+  const selected = options.find((option) => option.value === (params.get("state") ?? "")) ?? options[0];
+  const filter = selected?.value ?? "";
 
   const tickets = useQuery({
     queryKey: ["tickets", filter],
-    queryFn: () => api.tickets({ state: states }),
+    queryFn: () => api.tickets({ state: selected?.states, commentToReview: selected?.commentToReview }),
     refetchInterval: REFRESH_MS,
   });
 
@@ -34,7 +36,7 @@ export function TicketList() {
               setParams(event.target.value ? { state: event.target.value } : {});
             }}
           >
-            {STATE_FILTERS.map((option) => (
+            {options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -68,6 +70,7 @@ export function TicketList() {
                 <td>
                   <span className={`state state-${ticket.state}`}>{ticket.state_label}</span>
                   {ticket.system_fault && <SystemFaultTag />}
+                  {ticket.comment_to_review && <CommentToReviewTag />}
                 </td>
                 {isOwner && <td>{ticket.requester_name ?? "—"}</td>}
                 <td>{formatDateTime(ticket.created_at)}</td>
