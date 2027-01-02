@@ -40,6 +40,9 @@ __all__ = [
     "Base",
     "ModelCall",
     "OwnerSettings",
+    "Preview",
+    "PreviewStatus",
+    "PreviewStopReason",
     "PullRequest",
     "PullRequestStatus",
     "Rejection",
@@ -467,4 +470,80 @@ class PullRequest(Base):
     __table_args__ = (
         CheckConstraint("status = 'opening' OR number IS NOT NULL", name="opened_has_number"),
         Index("ix_pull_requests_status", "status"),
+    )
+
+
+class PreviewStatus(StrEnum):
+    """Where a preview is (spec 7.6). *Requested* waits for the worker to start it."""
+
+    REQUESTED = "requested"
+    STARTING = "starting"
+    RUNNING = "running"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+# A ticket has at most one preview in these statuses at a time.
+ACTIVE_PREVIEW_STATUSES = (PreviewStatus.REQUESTED, PreviewStatus.STARTING, PreviewStatus.RUNNING)
+
+
+class PreviewStopReason(StrEnum):
+    """Why a preview stopped (spec 7.6)."""
+
+    EXPIRED = "expired"  # its time ran out
+    LIMIT = "limit"  # the oldest, stopped to start another (at most 3 run)
+    MOVED_ON = "moved_on"  # the ticket left *Preview ready* and *Expired, no response*
+    SUPERSEDED = "superseded"  # the ticket has a newer verified commit
+    LOST = "lost"  # its container disappeared (a restart, or removed by hand)
+
+
+class Preview(Base):
+    """A running copy of the app for one verified commit of a ticket (spec 7.6).
+
+    Written by the worker's preview loop, which starts and stops the containers. The API
+    only adds *Requested* rows, when someone asks to recreate a stopped preview.
+    """
+
+    __tablename__ = "previews"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    status: Mapped[PreviewStatus] = mapped_column(_text_enum(PreviewStatus, "status"))
+    address: Mapped[str] = mapped_column(String(255))  # its host name
+    # The verified commit it runs; None until the worker starts a requested preview.
+    commit: Mapped[str | None] = mapped_column(String(64))
+    container: Mapped[str | None] = mapped_column(String(255))
+    # Who asked for it; None when the worker started it by itself.
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    stop_reason: Mapped[PreviewStopReason | None] = mapped_column(
+        _text_enum(PreviewStopReason, "stop_reason")
+    )
+    # Why it failed to start, with the end of its log, for the owner only.
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+    ready_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+    expires_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+    stopped_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(status = 'stopped') = (stop_reason IS NOT NULL)", name="stopped_has_reason"
+        ),
+        CheckConstraint(
+            "status IN ('requested', 'stopped', 'failed') OR "
+            "(commit IS NOT NULL AND container IS NOT NULL AND started_at IS NOT NULL)",
+            name="started_has_container",
+        ),
+        CheckConstraint(
+            "status <> 'running' OR (ready_at IS NOT NULL AND expires_at IS NOT NULL)",
+            name="running_has_expiry",
+        ),
+        Index(
+            "uq_previews_active",
+            "ticket_id",
+            unique=True,
+            postgresql_where="status IN ('requested', 'starting', 'running')",
+        ),
+        Index("ix_previews_ticket_id", "ticket_id"),
     )

@@ -219,9 +219,12 @@ jobs:
           .venv/bin/python -m tests.results rerun \
             "$RUNNER_TEMP/docker.xml" "$RUNNER_TEMP/docker-alone.xml"
 
-      - name: Remove leftover sandboxes
+      - name: Remove leftover sandboxes and previews
         if: always()
-        run: docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f
+        run: |
+          docker ps -aq --filter label=cuttlefish.sandbox | xargs -r docker rm -f -v
+          docker ps -aq --filter label=cuttlefish.preview | xargs -r docker rm -f -v
+          docker network ls -q --filter name=cuttlefish-test-previews- | xargs -r docker network rm
 
       # Saved even when a test failed: the image itself was built correctly.
       - name: Export the sandbox image

@@ -140,6 +140,20 @@ class Settings(BaseSettings):
             return self.github_git_url
         return f"https://github.com/{self.github_repository}.git"
 
+    # Previews (spec 7.6, ARCHITECTURE.md 6): a running copy of the app for each verified
+    # change. Each is at `preview-<ticket>.<database name>.<preview_domain>`, so worktrees
+    # side by side never reach each other's. `*.localhost` needs no DNS in development.
+    preview_domain: str = "localhost"
+    # The Docker network previews join. It must be internal (no route out), and Traefik
+    # joins it to reach them; deploy/compose.dev.yml creates it.
+    preview_network: str = "cuttlefish-previews"
+    # Build, seed and start must make the app healthy within this time.
+    preview_start_timeout_s: int = 10 * 60
+    preview_memory: str = "2g"
+    preview_cpus: float = 1.0
+    preview_pids: int = 512
+    preview_tmp_size: str = "1g"
+
     @property
     def database_name(self) -> str:
         return make_url(self.database_url).database or "cuttlefish"
