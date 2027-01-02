@@ -10,7 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cuttlefish.api.routes.tickets import state_label
 from cuttlefish.config import Settings
-from cuttlefish.db.models import ModelCall, Screenshot, Ticket, TimelineEvent, User, Visibility
+from cuttlefish.db.models import (
+    ModelCall,
+    Rejection,
+    RejectionStatus,
+    Screenshot,
+    Ticket,
+    TimelineEvent,
+    User,
+    Visibility,
+)
 from cuttlefish.lifecycle.states import Actor, Stage, State
 from cuttlefish.lifecycle.transitions import transition
 from tests.api.conftest import OWNER_ID, sign_in
@@ -206,6 +215,7 @@ async def test_everyone_sees_every_ticket_newest_first(client: AsyncClient) -> N
     assert tickets[1]["state_label"] == "Received"
     assert all(ticket["requester_name"] is None for ticket in tickets)
     assert all(ticket["system_fault"] is None for ticket in tickets)  # owner only
+    assert all(ticket["comment_to_review"] is None for ticket in tickets)  # owner only
 
 
 async def test_the_owner_sees_who_filed_each_ticket(client: AsyncClient) -> None:
@@ -235,6 +245,58 @@ async def test_tickets_filter_by_state_and_type(
     assert await ids("type=bug") == [triaging, received]
     assert await ids("type=feature") == []
     assert (await requester.get("/api/tickets?state=nonsense")).status_code == 422
+
+
+async def _reject(
+    session_factory: async_sessionmaker[AsyncSession], ticket_id: int, status: RejectionStatus
+) -> None:
+    """A rejection comment by the ticket's requester, already at `status`."""
+    async with session_factory() as session, session.begin():
+        ticket = await session.get_one(Ticket, ticket_id)
+        assert ticket.requester_id is not None
+        session.add(
+            Rejection(
+                ticket_id=ticket_id,
+                author_id=ticket.requester_id,
+                actor=Actor.REQUESTER,
+                from_state=ticket.state,
+                comment="This isn't what I asked for",
+                status=status,
+            )
+        )
+
+
+async def test_the_owner_sees_and_filters_comments_to_review(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await sign_in(client, sub="requester-1")
+    plain = (await file_report(client)).json()["id"]
+    settled = (await file_report(client)).json()["id"]
+    flagged = (await file_report(client)).json()["id"]
+    await _reject(session_factory, settled, RejectionStatus.DISMISSED)
+    await _reject(session_factory, flagged, RejectionStatus.FLAGGED)
+    await sign_in(client, sub=OWNER_ID)
+
+    tickets = (await client.get("/api/tickets")).json()
+    assert {ticket["id"]: ticket["comment_to_review"] for ticket in tickets} == {
+        plain: False,
+        settled: False,
+        flagged: True,
+    }
+
+    filtered = (await client.get("/api/tickets?comment_to_review=true")).json()
+    assert [ticket["id"] for ticket in filtered] == [flagged]
+    combined = await client.get("/api/tickets?comment_to_review=true&state=failed")
+    assert combined.json() == []
+
+
+async def test_only_the_owner_filters_by_comments_to_review(requester: AsyncClient) -> None:
+    await file_report(requester)
+
+    response = await requester.get("/api/tickets?comment_to_review=true")
+
+    assert response.status_code == 403
+    assert len((await requester.get("/api/tickets?comment_to_review=false")).json()) == 1
 
 
 # A ticket's page

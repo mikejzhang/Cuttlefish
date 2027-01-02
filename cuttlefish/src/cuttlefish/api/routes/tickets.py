@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from starlette.datastructures import UploadFile
@@ -29,6 +29,8 @@ from cuttlefish.api.runs import (
 )
 from cuttlefish.db.models import (
     ModelCall,
+    Rejection,
+    RejectionStatus,
     Screenshot,
     Ticket,
     TimelineEvent,
@@ -84,6 +86,8 @@ class TicketSummary(BaseModel):
     mine: bool
     requester_name: str | None  # owner only
     system_fault: bool | None  # owner only: failed because the system couldn't run it (7.4)
+    # Owner only: a rejection comment is flagged for the owner to settle (7.7).
+    comment_to_review: bool | None
 
 
 class FieldValue(BaseModel):
@@ -259,10 +263,21 @@ async def list_tickets(
     db: DbSession,
     state: Annotated[list[State] | None, Query()] = None,
     type_name: Annotated[str | None, Query(alias="type")] = None,
+    comment_to_review: bool = False,
 ) -> list[TicketSummary]:
-    """Every ticket, newest first (7.1), optionally only those in the given states or type."""
+    """Every ticket, newest first (7.1), optionally only those in the given states or type.
+
+    The owner can also ask for only the tickets with a rejection comment flagged for
+    them (7.7, 7.9). Requesters can't: which comments are flagged is the owner's view.
+    """
+    is_owner = user.role is UserRole.OWNER
+    if comment_to_review and not is_owner:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can do this")
+    flagged = exists().where(
+        Rejection.ticket_id == Ticket.id, Rejection.status == RejectionStatus.FLAGGED
+    )
     query = (
-        select(Ticket, User.name)
+        select(Ticket, User.name, flagged)
         .outerjoin(User, Ticket.requester_id == User.id)
         .order_by(Ticket.id.desc())
     )
@@ -270,7 +285,8 @@ async def list_tickets(
         query = query.where(Ticket.state.in_(state))
     if type_name:
         query = query.where(Ticket.request_type == type_name)
-    is_owner = user.role is UserRole.OWNER
+    if comment_to_review:
+        query = query.where(flagged)
     rows = await db.execute(query)
     return [
         TicketSummary(
@@ -285,8 +301,9 @@ async def list_tickets(
             mine=ticket.requester_id == user.id,
             requester_name=requester_name if is_owner else None,
             system_fault=ticket.system_fault if is_owner else None,
+            comment_to_review=has_flagged if is_owner else None,
         )
-        for ticket, requester_name in rows
+        for ticket, requester_name, has_flagged in rows
     ]
 
 

@@ -38,6 +38,7 @@ export interface TicketSummary {
   mine: boolean;
   requester_name: string | null;
   system_fault: boolean | null; // owner only: failed because the system couldn't run it (7.4)
+  comment_to_review: boolean | null; // owner only: a rejection comment is flagged for them (7.7)
 }
 
 export interface TimelineEntry {
@@ -260,6 +261,7 @@ export interface PullRequest {
 export interface TicketFilters {
   state?: string[];
   type?: string;
+  commentToReview?: boolean; // owner only
 }
 
 export const api = {
@@ -271,6 +273,7 @@ export const api = {
     const query = new URLSearchParams();
     for (const state of filters.state ?? []) query.append("state", state);
     if (filters.type) query.set("type", filters.type);
+    if (filters.commentToReview) query.set("comment_to_review", "true");
     const suffix = query.size ? `?${query.toString()}` : "";
     return request<TicketSummary[]>(`/api/tickets${suffix}`);
   },

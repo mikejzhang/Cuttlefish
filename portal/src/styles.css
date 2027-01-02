@@ -56,6 +56,7 @@ h2 { font-size: 1.15rem; margin: 2rem 0 0.75rem; }
 }
 
 .tag.system-fault { border-color: var(--error); color: var(--error); }
+.tag.comment-to-review { border-color: var(--accent); color: var(--accent); }
 
 .heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .filter select, input, textarea, button { font: inherit; }

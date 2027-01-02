@@ -18,6 +18,7 @@ function ticket(id: number, overrides: Partial<TicketSummary> = {}): TicketSumma
     mine: false,
     requester_name: null,
     system_fault: null,
+    comment_to_review: null,
     ...overrides,
   };
 }
@@ -68,6 +69,48 @@ describe("the ticket list", () => {
     const [, faulted, gaveUp] = rows as [HTMLElement, HTMLElement, HTMLElement];
     expect(within(faulted).getByText("System fault")).toBeInTheDocument();
     expect(within(gaveUp).queryByText("System fault")).not.toBeInTheDocument();
+  });
+
+  it("badges a ticket with a rejection comment to review, for the owner", async () => {
+    stubApi(OWNER, (url) =>
+      url.pathname === "/api/tickets"
+        ? json([
+            ticket(2, { state: "preview_ready", state_label: "Preview ready", comment_to_review: true }),
+            ticket(1, { state: "preview_ready", state_label: "Preview ready", comment_to_review: false }),
+          ])
+        : undefined,
+    );
+    renderRoute("/");
+
+    const rows = await screen.findAllByRole("row");
+    const [, flagged, plain] = rows as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(flagged).getByText("Comment to review")).toBeInTheDocument();
+    expect(within(plain).queryByText("Comment to review")).not.toBeInTheDocument();
+  });
+
+  it("lets the owner filter by comments to review", async () => {
+    const fetchMock = stubApi(OWNER, (url) => (url.pathname === "/api/tickets" ? json([]) : undefined));
+    const router = renderRoute("/");
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByRole("combobox"), "Comment to review");
+
+    expect(await screen.findByText("No tickets here yet.")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?state=comment-to-review");
+    const urls = fetchMock.mock.calls.map(([input]) => (input instanceof Request ? input.url : input.toString()));
+    expect(urls).toContain("/api/tickets?comment_to_review=true");
+  });
+
+  it("doesn't offer requesters the comments filter, even from a link", async () => {
+    const fetchMock = stubApi(REQUESTER, (url) => (url.pathname === "/api/tickets" ? json([]) : undefined));
+    renderRoute("/?state=comment-to-review");
+
+    expect(await screen.findByText("No tickets here yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Comment to review" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveValue("");
+    const urls = fetchMock.mock.calls.map(([input]) => (input instanceof Request ? input.url : input.toString()));
+    expect(urls).toContain("/api/tickets");
+    expect(urls.some((url) => url.includes("comment_to_review"))).toBe(false);
   });
 
   it("filters by state through the API", async () => {
