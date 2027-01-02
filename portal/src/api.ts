@@ -234,6 +234,18 @@ function fieldErrors(body: unknown): FieldError[] | null {
   );
 }
 
+/** A ticket's pull request on the target app's repository (7.7). "opening" until GitHub
+ * has numbered it; "closed" means closed without merging. */
+export interface PullRequest {
+  status: "opening" | "open" | "merged" | "closed";
+  number: number | null;
+  url: string | null;
+  branch: string;
+  large: boolean;
+  closed_reason: string | null;
+  updated_at: string;
+}
+
 export interface TicketFilters {
   state?: string[];
   type?: string;
@@ -280,6 +292,8 @@ export const api = {
 
   /** The ticket's live stream (server-sent events), starting after the given event. */
   ticketEventsUrl: (id: number, after: number) => `/api/tickets/${id}/events?after=${after}`,
+
+  pullRequest: (id: number) => request<PullRequest | null>(`/api/tickets/${id}/pull-request`),
 
   screenshotUrl: (ticketId: number, screenshotId: number) =>
     `/api/tickets/${ticketId}/screenshots/${screenshotId}`,

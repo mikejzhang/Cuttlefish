@@ -6,8 +6,11 @@ bare repository standing in for the repository on github.com.
 
 It checks what the real GitHub checks for the calls Cuttlefish makes: a JWT signed
 with the App's key to get an installation token, and a current installation token for
-everything else. It issues tokens that expire and counts how many it issued. Other
-packages' tests may import it.
+everything else. It issues tokens that expire and counts how many it issued. It keeps
+the repository's pull requests and their comments in memory; a pull request can only be
+opened from a branch that was pushed to the bare repository (`remote`). Tests merge or
+close them with `merge()` and `close()`, as the owner would, and get the webhook GitHub
+would send with `webhook()`. Other packages' tests may import it.
 """
 
 import json
@@ -105,6 +108,11 @@ class FakeGitHub:
     requests: list[httpx.Request] = field(default_factory=list[httpx.Request])
     # Fail every call with this status, for error handling tests.
     fail_with: int | None = None
+    remote: Path | None = None  # the bare repository pull requests are opened from
+    pulls: dict[int, dict[str, Any]] = field(default_factory=dict[int, dict[str, Any]])
+    comments: dict[int, list[dict[str, Any]]] = field(
+        default_factory=dict[int, list[dict[str, Any]]]
+    )
 
     @property
     def tokens_issued(self) -> int:
@@ -125,11 +133,83 @@ class FakeGitHub:
         refused = self._as_installation(request)
         if refused is not None:
             return refused
-        if (method, path) == ("GET", f"/repos/{self.repository}"):
+        repo = f"/repos/{self.repository}"
+        if (method, path) == ("GET", repo):
             return httpx.Response(
                 200, json={"full_name": self.repository, "default_branch": self.default_branch}
             )
+        if (method, path) == ("GET", f"{repo}/pulls"):
+            return self._list_pulls(request)
+        if (method, path) == ("POST", f"{repo}/pulls"):
+            return self._create_pull(json.loads(request.content))
+        if match := re.fullmatch(rf"{re.escape(repo)}/(pulls|issues)/(\d+)(/comments)?", path):
+            kind, number, comments = match.group(1), int(match.group(2)), match.group(3)
+            if number not in self.pulls:
+                return _error(404, "Not Found")
+            if comments and kind == "issues" and method == "GET":
+                return httpx.Response(200, json=self.comments.get(number, []))
+            if not comments and method == "GET":
+                pull = self.pulls[number]
+                if kind == "pulls":
+                    return httpx.Response(200, json=pull)
+                return httpx.Response(200, json={"number": number, "closed_by": pull["closed_by"]})
         return _error(404, "Not Found")
+
+    # --- The owner's side -----------------------------------------------------------
+
+    def merge(self, number: int, *, by: str = "the-owner") -> None:
+        self.pulls[number] |= {"state": "closed", "merged": True, "closed_by": {"login": by}}
+
+    def close(self, number: int, *, by: str = "the-owner", comment: str | None = None) -> None:
+        if comment is not None:
+            self.comment(number, by, comment)
+        self.pulls[number] |= {"state": "closed", "merged": False, "closed_by": {"login": by}}
+
+    def comment(self, number: int, by: str, body: str, *, bot: bool = False) -> None:
+        user = {"login": by, "type": "Bot" if bot else "User"}
+        self.comments.setdefault(number, []).append({"user": user, "body": body})
+
+    def webhook(self, number: int, *, by: str = "the-owner") -> dict[str, Any]:
+        """The `pull_request` event GitHub sends when the pull request is closed."""
+        pull = self.pulls[number]
+        return {
+            "action": "closed",
+            "number": number,
+            "pull_request": {"number": number, "merged": pull["merged"], "state": "closed"},
+            "repository": {"full_name": self.repository},
+            "sender": {"login": by},
+        }
+
+    def _list_pulls(self, request: httpx.Request) -> httpx.Response:
+        head = request.url.params.get("head", "")
+        state = request.url.params.get("state", "open")
+        found = [
+            pull
+            for pull in sorted(self.pulls.values(), key=lambda p: -p["number"])
+            if (not head or f"{self.repository.split('/')[0]}:{pull['head']['ref']}" == head)
+            and (state == "all" or pull["state"] == state)
+        ]
+        return httpx.Response(200, json=found)
+
+    def _create_pull(self, body: dict[str, Any]) -> httpx.Response:
+        head, base = body["head"], body["base"]
+        if any(p["head"]["ref"] == head and p["state"] == "open" for p in self.pulls.values()):
+            return _error(422, f"A pull request already exists for {head}.")
+        if self.remote is None or not _has_branch(self.remote, head):
+            return _error(422, "Validation Failed: head is invalid")
+        number = len(self.pulls) + 1
+        self.pulls[number] = {
+            "number": number,
+            "html_url": f"https://github.test/{self.repository}/pull/{number}",
+            "state": "open",
+            "merged": False,
+            "closed_by": None,
+            "title": body["title"],
+            "body": body["body"],
+            "head": {"ref": head, "sha": run_git(self.remote, "rev-parse", f"refs/heads/{head}")},
+            "base": {"ref": base},
+        }
+        return httpx.Response(201, json=self.pulls[number])
 
     def _issue_token(self) -> httpx.Response:
         token = f"ghs_fake{len(self.tokens) + 1}"
@@ -164,6 +244,14 @@ class FakeGitHub:
         if bearer is None or self.tokens.get(bearer, 0) <= self.clock():
             return _error(401, "Bad credentials")
         return None
+
+
+def _has_branch(remote: Path, branch: str) -> bool:
+    try:
+        run_git(remote, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+    except subprocess.CalledProcessError:
+        return False
+    return True
 
 
 def _bearer(request: httpx.Request) -> str | None:

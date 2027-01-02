@@ -123,8 +123,6 @@ class Settings(BaseSettings):
     # How often the API refreshes the mirror and checks open pull requests, catching any
     # webhook it missed (ADR-0010).
     github_sync_seconds: float = 300.0
-    # The portal's public address, for links in pull requests. No trailing slash.
-    public_url: str = "http://localhost:5173"
 
     @property
     def github_configured(self) -> bool:

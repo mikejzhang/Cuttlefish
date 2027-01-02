@@ -45,6 +45,24 @@ async def test_the_mirror_follows_a_default_branch_other_than_main(
     assert run_git(settings.resolved_mirror_dir(), "symbolic-ref", "HEAD") == "refs/heads/trunk"
 
 
+async def test_a_shallow_upstream_is_mirrored(
+    settings: Settings, github_app: GitHubApp, remote: tuple[Path, str], tmp_path: Path
+) -> None:
+    # GitHub is never shallow, but a test's stand-in for it may be: CI checks out the
+    # stand-in with only its pinned commit. Without --update-shallow, git fetch drops the
+    # branch with a warning and still succeeds.
+    newer = push_commit(remote[0], tmp_path / "upstream", {"src/other.ts": "export {};\n"})
+    shallow = tmp_path / "shallow.git"
+    run_git(
+        tmp_path, "clone", "--quiet", "--bare", "--depth", "1", f"file://{remote[0]}", str(shallow)
+    )
+    assert run_git(shallow, "rev-parse", "--is-shallow-repository") == "true"
+    settings = settings.model_copy(update={"github_git_url": str(shallow)})
+
+    assert await refresh_mirror(settings, app=github_app) == newer
+    assert run_git(settings.resolved_mirror_dir(), "rev-parse", "HEAD") == newer
+
+
 async def test_without_a_configured_app_refresh_does_nothing(tmp_path: Path) -> None:
     settings = Settings(mirror_dir=tmp_path / "mirror.git")
 

@@ -65,7 +65,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | All pre-commit checks | `cuttlefish/.venv/bin/pre-commit run --all-files` (from the repo root) |
 | Test without Docker (as CI's first job) | `uv run pytest -m "not docker"` |
 | Sandbox tests only (need Docker and the stand-in at the commit in `tests/sandbox/standin.toml`; the first run builds a 5 GB image, about 10 minutes) | `uv run pytest -m docker` |
-| End-to-end test only: a fake model fixes a planted bug in the real stand-in sandbox (needs what the sandbox tests need; about a minute once the image is built) | `uv run pytest tests/e2e -m docker` |
+| End-to-end tests only: a fake model fixes a planted bug in the real stand-in sandbox, and (`test_github.py`) the fix goes on through re-verify to a pull request merged on a fake GitHub (needs what the sandbox tests need; a few minutes once the image is built) | `uv run pytest tests/e2e -m docker` |
 | Use a stand-in clone elsewhere than `../cuttlefish-standin` | `CUTTLEFISH_TEST_STANDIN=/path/to/clone uv run pytest -m docker` |
 | Check that every planted bug in `eval/` is valid, in real sandboxes (needs Docker; tens of minutes) | `uv run cuttlefish-eval check --source ../cuttlefish-standin`, or `--bug <id>` for one bug; clones the lock's repository if `--source` is left out |
 | Run an evaluation tier with the real model (smoke: 5 bugs once on the cheaper model, capped by `spend_cap_usd` in `eval/config.yml`; needs Docker and an Anthropic API key; drops and recreates the `<name>_eval` database first) | `uv run cuttlefish-eval --tier smoke --source ../cuttlefish-standin`; the report goes to `eval/reports/`, which git ignores unless added with `git add -f` |

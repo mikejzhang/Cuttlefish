@@ -31,11 +31,14 @@ from cuttlefish.api.routes import (
     request_types,
     tickets,
 )
+from cuttlefish.api.routes import github as github_routes
 from cuttlefish.api.routes.tickets import SubmissionErrors, SubmissionRejected
 from cuttlefish.api.services import Services
 from cuttlefish.api.static import portal_router
 from cuttlefish.config import Settings, get_settings
 from cuttlefish.db import create_engine, create_session_factory
+from cuttlefish.github.app import GitHubApp, forget_app, register_app
+from cuttlefish.github.background import GitHubTasks
 from cuttlefish.lifecycle.rules import TransitionNotAllowed
 from cuttlefish.request_types import load_request_types
 
@@ -54,8 +57,15 @@ def create_app(
     sessions: async_sessionmaker[AsyncSession] | None = None,
     redactor: Redactor | None = None,
     clock: Callable[[], float] = time.time,
+    github: GitHubApp | None = None,
+    github_tasks: bool = True,
 ) -> FastAPI:
+    """`github` replaces the GitHub App made from the settings (tests give one talking
+    to a fake); `github_tasks=False` leaves its background task off."""
     settings = settings or get_settings()
+    owns_github = github is None and settings.github_configured
+    if owns_github:
+        github = GitHubApp(settings)
     services = Services(
         settings=settings,
         identity_key=_identity_key(settings),
@@ -63,6 +73,7 @@ def create_app(
         request_types=load_request_types(),
         sessions=sessions,
         redactor=redactor,
+        github=github,
     )
     session_secret = _session_secret(settings)
     if settings.owner_id is None:
@@ -80,9 +91,20 @@ def create_app(
         bind: AsyncEngine = services.sessions.kw["bind"]
         services.listener = TicketListener(conninfo(bind.url))
         await services.listener.start()
+        if services.github is not None:
+            register_app(services.github)  # so `refresh_mirror()` shares its token
+            if github_tasks:
+                services.github_tasks = GitHubTasks(services.sessions, services.github)
+                services.github_tasks.start()
         try:
             yield
         finally:
+            if services.github_tasks is not None:
+                await services.github_tasks.stop()
+            if services.github is not None:
+                forget_app(services.github)
+                if owns_github:
+                    await services.github.aclose()
             await services.listener.stop()
             if engine is not None:
                 await engine.dispose()
@@ -107,6 +129,7 @@ def create_app(
     app.include_router(controls.router)
     app.include_router(decisions.router)
     app.include_router(previews.router)
+    app.include_router(github_routes.router)
     app.include_router(portal_router(settings.portal_dist))  # last: it catches every other path
     return app
 
