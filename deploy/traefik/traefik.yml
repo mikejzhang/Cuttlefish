@@ -1,0 +1,23 @@
+# Traefik, the reverse proxy in front of previews (ARCHITECTURE.md 6, ADR-0006).
+#
+# It routes each preview's address to its container, reading the routes from the
+# container's Docker labels (cuttlefish/src/cuttlefish/previews/routing.py). Each route
+# asks the API about every request first (forward auth), so only visitors with a portal
+# session reach a preview. Only containers labelled cuttlefish.preview=1 are routed.
+
+entryPoints:
+  web:
+    address: ":80"
+
+providers:
+  docker:
+    exposedByDefault: false
+    constraints: "Label(`cuttlefish.preview`, `1`)"
+    # Previews are reached on their internal network, never on a network with a route out.
+    network: cuttlefish-previews
+
+# For the Compose health check (`traefik healthcheck --ping`).
+ping: {}
+
+log:
+  level: INFO

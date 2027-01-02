@@ -38,7 +38,7 @@ The API reads these (`cuttlefish/src/cuttlefish/config.py`). Without the first t
 | `CUTTLEFISH_GITHUB_REPOSITORY` | The target app's repository, `owner/name`. |
 | `CUTTLEFISH_GITHUB_WEBHOOK_SECRET` | The webhook secret from step 1. |
 | `CUTTLEFISH_MIRROR_DIR` | Where the API keeps its bare mirror of the repository. Default: `~/.cuttlefish/mirrors/<database name>`. |
-| `CUTTLEFISH_PUBLIC_URL` | The portal's public address, for the links in pull requests. Default `http://localhost:5173`. |
+| `CUTTLEFISH_PORTAL_URL` | The portal's address, for the links in pull requests (shared with previews). Unset, it is the API's own address, which serves the built portal. |
 | `CUTTLEFISH_GITHUB_POLL_SECONDS` | How often the API opens pull requests for approved tickets. Default 5. |
 | `CUTTLEFISH_GITHUB_SYNC_SECONDS` | How often the API refreshes the mirror and checks open pull requests, catching missed webhooks. Default 300. |
 | `CUTTLEFISH_GITHUB_API_URL`, `CUTTLEFISH_GITHUB_GIT_URL` | Only for tests or GitHub Enterprise. Leave them unset. |

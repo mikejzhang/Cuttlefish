@@ -39,6 +39,7 @@ def settings(tmp_path: Path, private_key: str, remote: tuple[Path, str]) -> Sett
         github_git_url=str(remote[0]),
         mirror_dir=tmp_path / "mirror.git",
         workspaces_dir=tmp_path / "workspaces",
+        portal_url="https://cuttlefish.example/",
     )
 
 

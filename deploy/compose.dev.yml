@@ -1,6 +1,7 @@
-# Local Postgres for development and tests, and Jaeger for viewing traces.
+# Local Postgres for development and tests, Jaeger for viewing traces, and Traefik in
+# front of previews.
 #
-#   docker compose -f deploy/compose.dev.yml up -d
+#   docker compose -f deploy/compose.dev.yml up -d --wait
 #
 # Jaeger keeps traces in memory, so they are gone when it restarts. Send a process's
 # traces to it with OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 and open
@@ -12,6 +13,11 @@
 #
 #   docker compose -f deploy/compose.dev.yml exec postgres \
 #     createdb -U cuttlefish cuttlefish_harness
+#
+# Previews are at http://preview-<ticket>.<database name>.localhost:8080, through Traefik
+# (ARCHITECTURE.md 6). Worktrees share it too: each preview's labels name its own API
+# (CUTTLEFISH_API_PORT), which Traefik reaches on the Docker host. Previews join the
+# internal network cuttlefish-previews, which has no route out (spec section 9).
 name: cuttlefish
 
 services:
@@ -38,6 +44,34 @@ services:
     ports:
       - "127.0.0.1:${CUTTLEFISH_JAEGER_UI_PORT:-16686}:16686"   # web UI
       - "127.0.0.1:${CUTTLEFISH_OTLP_PORT:-4318}:4318"          # OTLP over HTTP
+
+  traefik:
+    # The reverse proxy in front of previews (ADR-0006); configured in deploy/traefik/.
+    image: traefik:v3.8.3
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "127.0.0.1:${CUTTLEFISH_PREVIEW_PORT:-8080}:80"
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      # Read-only: Traefik only watches containers for their labels.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    extra_hosts:
+      # So forward auth reaches the API on the Docker host, on Linux as on Docker Desktop.
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - previews
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+networks:
+  previews:
+    # Fixed name: the worker puts previews on it (CUTTLEFISH_PREVIEW_NETWORK).
+    name: cuttlefish-previews
+    internal: true
 
 volumes:
   postgres-data:

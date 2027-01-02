@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = 2.0
     # Triage answers in a sentence, so its call needs little output (spec 7.2).
     triage_max_tokens: int = 1_000
+    # Classifying a rejection comment is one short structured answer too (7.7).
+    classify_max_tokens: int = 1_000
+    classify_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
 
     # GitHub (ADR-0010): only the API uses these. The API signs in as the GitHub App
     # installed on the target app's repository, keeps a mirror of it, opens pull requests
@@ -120,8 +123,6 @@ class Settings(BaseSettings):
     # How often the API refreshes the mirror and checks open pull requests, catching any
     # webhook it missed (ADR-0010).
     github_sync_seconds: float = 300.0
-    # The portal's public address, for links in pull requests. No trailing slash.
-    public_url: str = "http://localhost:5173"
 
     @property
     def github_configured(self) -> bool:
@@ -136,6 +137,35 @@ class Settings(BaseSettings):
         if self.github_git_url is not None:
             return self.github_git_url
         return f"https://github.com/{self.github_repository}.git"
+
+    # Previews (spec 7.6, ARCHITECTURE.md 6): a running copy of the app for each verified
+    # change. Each is at `preview-<ticket>.<database name>.<preview_domain>`, so worktrees
+    # side by side never reach each other's. `*.localhost` needs no DNS in development.
+    preview_domain: str = "localhost"
+    # The Docker network previews join. It must be internal (no route out), and Traefik
+    # joins it to reach them; deploy/compose.dev.yml creates it.
+    preview_network: str = "cuttlefish-previews"
+    # Build, seed and start must make the app healthy within this time.
+    preview_start_timeout_s: int = 10 * 60
+    preview_memory: str = "2g"
+    preview_cpus: float = 1.0
+    preview_pids: int = 512
+    preview_tmp_size: str = "1g"
+    # At most this many previews run at once; starting another stops the oldest (7.6).
+    preview_limit: int = 3
+    # How visitors reach previews through Traefik: `http://<address>:8080` in
+    # development (deploy/compose.dev.yml); unset the port for 80 or 443.
+    preview_scheme: Literal["http", "https"] = "http"
+    preview_public_port: int | None = 8080
+    # Where Traefik reaches the API to check each preview request (forward auth). Unset,
+    # it is this API's port on the Docker host.
+    preview_auth_url: str | None = None
+    # How long the link from the portal to a preview is valid: just long enough for the
+    # redirect, since it travels in a URL.
+    preview_token_ttl_s: int = 60
+    # The portal's address, where a visitor without a valid preview cookie is sent.
+    # Unset, it is this API's own address.
+    portal_url: str | None = None
 
     @property
     def database_name(self) -> str:

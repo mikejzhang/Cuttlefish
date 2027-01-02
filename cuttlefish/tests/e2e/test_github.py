@@ -76,7 +76,7 @@ async def test_a_report_ends_as_a_merged_pull_request(
         github_api_url=API_URL,
         github_git_url=str(remote),
         mirror_dir=tmp_path / "mirror.git",
-        public_url="https://cuttlefish.example",
+        portal_url="https://cuttlefish.example",
         identity_key=SecretStr(KEY),
         session_secret=SecretStr("test-session-secret-at-least-32-bytes"),
         owner_id=OWNER_ID,

@@ -172,6 +172,12 @@ def _reset_attempts(counters: Counters) -> Counters:
     return replace(counters, attempts=0)
 
 
+def _count_rejection_afresh(counters: Counters) -> Counters:
+    # 7.7: a rejection counts toward its own limit, and the revision starts with a fresh
+    # attempt count (spec 0.15).
+    return replace(counters, rejections=counters.rejections + 1, attempts=0)
+
+
 # --- The table (spec section 8) ----------------------------------------------------------
 
 SYSTEM = frozenset({Actor.SYSTEM})
@@ -251,7 +257,7 @@ TRANSITIONS: tuple[Move, ...] = (
         DECIDER,
         Stage.IMPLEMENT,
         guard=_rejections_left_after_this_one,
-        effect=_count_rejection,
+        effect=_count_rejection_afresh,
         why='rejected: "fix is wrong"',
     ),
     Move(
@@ -260,7 +266,7 @@ TRANSITIONS: tuple[Move, ...] = (
         DECIDER,
         Stage.SPECIFY,
         guard=_rejections_left_after_this_one,
-        effect=_count_rejection,
+        effect=_count_rejection_afresh,
         why='rejected: "misunderstood the bug"',
     ),
     Move(
@@ -279,7 +285,7 @@ TRANSITIONS: tuple[Move, ...] = (
         OWNER,
         Stage.IMPLEMENT,
         guard=_rejections_left_after_this_one,
-        effect=_count_rejection,
+        effect=_count_rejection_afresh,
         why='rejected: "fix is wrong"',
     ),
     Move(
@@ -288,7 +294,7 @@ TRANSITIONS: tuple[Move, ...] = (
         OWNER,
         Stage.SPECIFY,
         guard=_rejections_left_after_this_one,
-        effect=_count_rejection,
+        effect=_count_rejection_afresh,
         why='rejected: "misunderstood the bug"',
     ),
     Move(
@@ -330,6 +336,25 @@ TRANSITIONS: tuple[Move, ...] = (
         OWNER,
         Stage.RE_VERIFY,
         why="owner retries a ticket that failed while re-verifying (7.9)",
+    ),
+    # Owner overrides a rejection's classification until the run starts (7.7). Which
+    # queued tickets came from a rejection is the caller's to check; the rules only see
+    # the stage the ticket waits for.
+    Move(
+        _from(State.QUEUED),
+        State.QUEUED,
+        OWNER,
+        Stage.IMPLEMENT,
+        guard=_waiting_for(Stage.SPECIFY),
+        why="owner switches a rejection to implementing (7.7)",
+    ),
+    Move(
+        _from(State.QUEUED),
+        State.QUEUED,
+        OWNER,
+        Stage.SPECIFY,
+        guard=_waiting_for(Stage.IMPLEMENT),
+        why="owner switches a rejection to specifying (7.7)",
     ),
     # Owner overrides triage (7.2)
     Move(

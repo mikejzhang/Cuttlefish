@@ -50,6 +50,7 @@ from cuttlefish.github.git import git_with_token
 from cuttlefish.github.mirror import mirror_lock, refresh_mirror
 from cuttlefish.lifecycle.settings import load_owner_settings
 from cuttlefish.lifecycle.states import State
+from cuttlefish.previews.routing import portal_url
 from cuttlefish.sandbox.git import GitError
 from cuttlefish.tracing import record_step
 
@@ -110,7 +111,7 @@ async def open_pull_request(
     commit = await _push(app, settings, ticket, change, row.branch)
     title = _title(ticket)
     body = pull_request_body(
-        ticket_id, change, test, Decimal(cost or 0), owner, settings.public_url
+        ticket_id, change, test, Decimal(cost or 0), owner, portal_url(settings)
     )
     pull = await _find_or_create(app, row.branch, title, body)
 
@@ -269,10 +270,10 @@ def pull_request_body(
     test: AcceptanceTest,
     cost: Decimal,
     owner: OwnerSettings,
-    public_url: str,
+    portal: str,
 ) -> str:
     """The pull request's description (7.7)."""
-    link = f"{public_url.rstrip('/')}/tickets/{ticket_id}"
+    link = f"{portal.rstrip('/')}/tickets/{ticket_id}"
     parts: list[str] = []
     if change.large:
         parts.append(

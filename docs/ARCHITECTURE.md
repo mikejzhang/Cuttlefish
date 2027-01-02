@@ -159,18 +159,29 @@ The conversation is kept in **Anthropic's native message format**, not LangChain
 **Sandbox (7.4).** One container per ticket, built from the target app's image, with the ticket's working copy mounted in. It runs on a Docker network with **no outbound access**. It holds no secrets: no Claude API key, no GitHub credentials. It is destroyed when the ticket leaves the agent stages and recreated from the working copy if needed.
 
 **Previews (7.6).**
-- A verified change gets a preview container started from its working copy with the **seed data** source. Where preview data comes from is an interface, so bug-specific data can be added after v1 without changing previews.
-- Each preview container carries a Docker label naming its address, `preview-<ticket>.<domain>`. **Traefik** sees the label and starts routing to it, with HTTPS.
-- **Login check:** a preview link points at the portal. If the visitor has a portal session, the API gives them a short-lived token for that one ticket and redirects to the preview's address, which exchanges the token for its own cookie. Traefik's *forward auth* asks the API to check that cookie on every request before passing it on. This works the same on `*.localhost` in development, where one cookie can't cover every preview address, and in production. Inside the preview, a preview-only route signs the tester into a seeded test account. Their real account is never used.
-- The worker enforces **at most 3** previews (stopping the oldest) and the **72-hour expiry**. Recreating an expired preview restarts it from the stored working copy.
-- Previews have **no outbound network access** either.
+- A verified change gets a preview container (`cuttlefish.previews`). It runs from the sandbox's image, on a copy of the verified commit in its own folder, never in the working copy. Its main process builds the app, prepares its data and starts it with `CUTTLEFISH_PREVIEW=1`. A Docker health check on the app's `health_path` says when it is ready.
+- Where preview data comes from is an interface. v1 has only the **seed data** source, so bug-specific data can be added after v1 without changing previews.
+- Each preview container carries Docker labels naming its address, `preview-<ticket>.<database name>.<domain>`. **Traefik** sees the labels and routes to the container once it is healthy. The database name keeps worktrees side by side apart, as they share one Traefik in development.
+- **Login check:** a preview link points at the API. If the visitor has a portal session, the API signs a one-minute link pass for that one preview and redirects to the preview's address. Traefik's *forward auth* asks the API about every request to a preview:
+  - a valid link pass is swapped for a cookie pass for that preview's address only;
+  - a valid cookie pass, while its preview runs, lets the request through;
+  - anyone else is sent to the portal.
+
+  The swap happens inside forward auth, because Traefik returns its non-2xx answers to the visitor as they are. So the app never sees a pass, and no extra route is needed. This works the same on `*.localhost` in development, where one cookie can't cover every preview address, and in production. Inside the preview, the app's preview-only route signs the tester into a seeded test account. Their real account is never used.
+- The worker's **preview loop** (`worker/previews.py`):
+  - starts a preview for each ticket in *Preview ready* or *Expired, no response*;
+  - stops it when the ticket moves on or gets a newer verified commit;
+  - enforces **at most 3** (stopping the oldest) and the owner's **expiry** (default 72 hours).
+
+  A stopped preview starts again only when someone asks from the ticket page; the API records the request and the loop starts it. The loop never checks the pause flag (7.9). Each change is a timeline event, so ticket pages follow it live.
+- Previews join an **internal** Docker network, which has no route out, and hold no secrets. Traefik joins that network too, to reach them. A preview refuses to start on a network that isn't internal.
 
 **Network rules (section 9):**
 
 | From | Can reach | Cannot reach |
 | --- | --- | --- |
 | Sandbox | Nothing | Anything |
-| Preview | Traefik (incoming only) | Anything outbound |
+| Preview | Traefik (incoming only, on an internal network) | Anything outbound |
 | Worker | Postgres, Docker, Jaeger, the Claude API **through the egress proxy** | Anything else, GitHub included |
 | API | Postgres, GitHub, Jaeger | |
 
@@ -193,8 +204,8 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | `timeline_events` | Every step shown on the activity timeline (7.8), with a requester or owner visibility level |
 | `model_calls` | One row per model call: ticket, stage, model, tokens, cost, duration |
 | `acceptance_tests` | Each acceptance test version for a ticket: content, hash, whether it failed on the original |
-| `rejections` | Comment, classification, reason, owner override |
-| `previews` | Container, address, started, expires, stopped |
+| `rejections` | Each rejection comment (redacted), who wrote it and from which state, its status (waiting, flagged, sent back, final, dismissed, dropped), the classification and its reason, the route taken after any owner override, and the owner's note or message. At most one waiting or flagged per ticket |
+| `previews` | Ticket, commit, container, address, status, started, ready, expires, stopped and why |
 | `approved_changes` | Each change that passed re-verification: the commit it was rebased onto, the change as a binary diff (acceptance test included), its size, large-change flag and summary |
 | `pull_requests` | At most one per ticket: number, address, branch, status, large-change flag, the owner's reason if closed unmerged |
 | `screenshots` | Stored files, visible to the owner only (section 9) |
@@ -234,12 +245,12 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | Specify (7.3) | `specify_graph`; test must fail on the base commit; test frozen in `acceptance_tests` | Worker, sandbox |
 | Implement ⇄ Verify (7.4, 7.5) | `implement_graph`; commit after each change; verify runs the 4 checks | Worker, sandbox |
 | Preview (7.6) | Preview container started; link on the ticket | Worker, Traefik |
-| Decide (7.7) | Approve or reject; a rejection comment is classified by one model call in the worker's decision loop, since only the worker holds the model key; or owner review | Portal, API, worker |
+| Decide (7.7) | Approve or reject, by whoever the approval mode names. The API records a rejection comment as waiting; the worker's decision loop classifies it with one model call, since only the worker holds the model key, and sends the ticket back (*Queued*, the comment as the move's reason) or flags the comment for the owner, who settles it in the portal | Portal, API, worker |
 | Re-verify (7.7) | API fetches latest code into the mirror → *Queued, to re-verify* → *Re-verifying*: rebase and the 4 checks | API, worker |
 | Approved (7.7) | API pushes the branch and opens the PR with summary, test, links, cost and large-change flag | API, GitHub |
 | Close (7.7) | Webhook → *Merged* or *Not merged* | API |
 
-The worker runs independent loops: the **agent loop** (one ticket at a time), the **triage loop** (new reports, right away), the **decision loop** (classifying rejection comments, right away), and the **preview and timer loop** (starting and stopping previews, expiry, timeouts, stale badges).
+The worker runs independent loops: the **agent loop** (one ticket at a time), the **triage loop** (new reports, right away), the **decision loop** (classifying rejection comments, right away, even while paused; `worker/decisions.py`), and the **preview and timer loop** (starting and stopping previews, expiry, timeouts, stale badges).
 
 ## 11. Evaluation harness (section 10)
 

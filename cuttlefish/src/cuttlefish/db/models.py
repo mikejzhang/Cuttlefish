@@ -1,7 +1,7 @@
 """SQLAlchemy models. Alembic reads `Base.metadata` from here.
 
 The tables from ARCHITECTURE.md section 7, added by the milestones that use them.
-Still to come: rejections and previews.
+Still to come: previews.
 
 Only `cuttlefish.lifecycle.transitions` writes `Ticket.state`, `queued_for`,
 `queued_at` and the counters.
@@ -40,8 +40,14 @@ __all__ = [
     "Base",
     "ModelCall",
     "OwnerSettings",
+    "Preview",
+    "PreviewStatus",
+    "PreviewStopReason",
     "PullRequest",
     "PullRequestStatus",
+    "Rejection",
+    "RejectionClass",
+    "RejectionStatus",
     "Screenshot",
     "Ticket",
     "TicketTransition",
@@ -82,6 +88,25 @@ class PullRequestStatus(StrEnum):
     OPEN = "open"
     MERGED = "merged"
     CLOSED = "closed"
+
+
+class RejectionStatus(StrEnum):
+    """Where a rejection comment is (7.7)."""
+
+    WAITING = "waiting"  # to be classified by the decision loop
+    FLAGGED = "flagged"  # for the owner: classified as anything else, or the call failed
+    SENT_BACK = "sent_back"  # the ticket was queued to implement or specify
+    FINAL = "final"  # it reached the rejection limit: *Rejected (final)*
+    DISMISSED = "dismissed"  # the owner dismissed it, or approved the change anyway
+    DROPPED = "dropped"  # the ticket moved on (say, cancelled) before it was settled
+
+
+class RejectionClass(StrEnum):
+    """What the classifier made of a rejection comment (7.7)."""
+
+    FIX_IS_WRONG = "fix_is_wrong"
+    MISUNDERSTOOD = "misunderstood"
+    OTHER = "other"
 
 
 def _values(enum: type[StrEnum]) -> list[str]:
@@ -276,6 +301,62 @@ class AcceptanceTest(Base):
     )
 
 
+class Rejection(Base):
+    """A rejection comment and what became of it (7.7).
+
+    The API records it as *waiting*, and the decision loop in the worker classifies it
+    with one model call: *fix is wrong* and *misunderstood* send the ticket back (or to
+    *Rejected (final)* at the limit); anything else, or a failed call, flags it for the
+    owner. The owner settles a flagged one: as one of the two routes, by approving
+    anyway, or by dismissing it with a message to the requester. A ticket has at most
+    one rejection waiting or flagged, and while it has one, nobody else decides.
+
+    The comment is redacted like a report (spec 9). It becomes the reason of the move
+    it causes, which is how the next run receives it (PLAN.md interface A').
+    """
+
+    __tablename__ = "rejections"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # The author's role when they rejected, and so the actor of the move it causes.
+    actor: Mapped[Actor] = mapped_column(_text_enum(Actor, "actor"))
+    from_state: Mapped[State] = mapped_column(_text_enum(State, "from_state"))
+    comment: Mapped[str] = mapped_column(Text)
+    status: Mapped[RejectionStatus] = mapped_column(
+        _text_enum(RejectionStatus, "status"), server_default=RejectionStatus.WAITING.value
+    )
+    # The classifier's answer; None until classified, and when the call failed.
+    classification: Mapped[RejectionClass | None] = mapped_column(
+        _text_enum(RejectionClass, "classification")
+    )
+    classification_reason: Mapped[str | None] = mapped_column(Text)
+    # The stage it sent the ticket back to, after any owner resolution or override.
+    route: Mapped[Stage | None] = mapped_column(_text_enum(Stage, "route"))
+    # The owner's note for the agent (resolved into a route) or message to the
+    # requester (dismissed).
+    owner_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    settled_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+
+    __table_args__ = (
+        Index("ix_rejections_ticket_id", "ticket_id"),
+        # One comment at a time per ticket: nobody decides while one is open.
+        Index(
+            "uq_rejections_open",
+            "ticket_id",
+            unique=True,
+            postgresql_where="status IN ('waiting', 'flagged')",
+        ),
+        # The decision loop takes the oldest waiting comment.
+        Index("ix_rejections_waiting", "id", postgresql_where="status = 'waiting'"),
+        CheckConstraint(
+            "route IS NULL OR route IN ('implement', 'specify')", name="route_is_a_rejection"
+        ),
+    )
+
+
 class Screenshot(Base):
     """An image attached to a report. Stored as-is and shown only to the owner (spec 9).
 
@@ -389,4 +470,80 @@ class PullRequest(Base):
     __table_args__ = (
         CheckConstraint("status = 'opening' OR number IS NOT NULL", name="opened_has_number"),
         Index("ix_pull_requests_status", "status"),
+    )
+
+
+class PreviewStatus(StrEnum):
+    """Where a preview is (spec 7.6). *Requested* waits for the worker to start it."""
+
+    REQUESTED = "requested"
+    STARTING = "starting"
+    RUNNING = "running"
+    STOPPED = "stopped"
+    FAILED = "failed"
+
+
+# A ticket has at most one preview in these statuses at a time.
+ACTIVE_PREVIEW_STATUSES = (PreviewStatus.REQUESTED, PreviewStatus.STARTING, PreviewStatus.RUNNING)
+
+
+class PreviewStopReason(StrEnum):
+    """Why a preview stopped (spec 7.6)."""
+
+    EXPIRED = "expired"  # its time ran out
+    LIMIT = "limit"  # the oldest, stopped to start another (at most 3 run)
+    MOVED_ON = "moved_on"  # the ticket left *Preview ready* and *Expired, no response*
+    SUPERSEDED = "superseded"  # the ticket has a newer verified commit
+    LOST = "lost"  # its container disappeared (a restart, or removed by hand)
+
+
+class Preview(Base):
+    """A running copy of the app for one verified commit of a ticket (spec 7.6).
+
+    Written by the worker's preview loop, which starts and stops the containers. The API
+    only adds *Requested* rows, when someone asks to recreate a stopped preview.
+    """
+
+    __tablename__ = "previews"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    status: Mapped[PreviewStatus] = mapped_column(_text_enum(PreviewStatus, "status"))
+    address: Mapped[str] = mapped_column(String(255))  # its host name
+    # The verified commit it runs; None until the worker starts a requested preview.
+    commit: Mapped[str | None] = mapped_column(String(64))
+    container: Mapped[str | None] = mapped_column(String(255))
+    # Who asked for it; None when the worker started it by itself.
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    stop_reason: Mapped[PreviewStopReason | None] = mapped_column(
+        _text_enum(PreviewStopReason, "stop_reason")
+    )
+    # Why it failed to start, with the end of its log, for the owner only.
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_Timestamp, server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+    ready_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+    expires_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+    stopped_at: Mapped[datetime | None] = mapped_column(_Timestamp)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(status = 'stopped') = (stop_reason IS NOT NULL)", name="stopped_has_reason"
+        ),
+        CheckConstraint(
+            "status IN ('requested', 'stopped', 'failed') OR "
+            "(commit IS NOT NULL AND container IS NOT NULL AND started_at IS NOT NULL)",
+            name="started_has_container",
+        ),
+        CheckConstraint(
+            "status <> 'running' OR (ready_at IS NOT NULL AND expires_at IS NOT NULL)",
+            name="running_has_expiry",
+        ),
+        Index(
+            "uq_previews_active",
+            "ticket_id",
+            unique=True,
+            postgresql_where="status IN ('requested', 'starting', 'running')",
+        ),
+        Index("ix_previews_ticket_id", "ticket_id"),
     )

@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
 import { api, ApiError, type TicketDetail } from "../api";
+import { DecisionPanel } from "../components/DecisionPanel";
+import { PreviewPanel } from "../components/Preview";
 import { PullRequestPanel } from "../components/PullRequest";
 import { ResubmitForm } from "../components/ResubmitForm";
 import { SystemFaultTag } from "../components/SystemFaultTag";
@@ -54,10 +56,12 @@ export function TicketPage() {
       )}
 
       <OwnerPanel ticket={data} />
-      <PullRequestPanel ticket={data} />
       <EvidencePanel evidence={data.needs_owner_evidence} />
+      <PreviewPanel ticket={data} />
+      <PullRequestPanel ticket={data} />
       <TicketControls ticket={data} />
       {data.actions.includes("resubmit") && <ResubmitForm ticket={data} />}
+      <DecisionPanel ticket={data} />
       <StageTimes stages={data.stages} />
       <AcceptanceTestPanel test={data.acceptance_test} />
 

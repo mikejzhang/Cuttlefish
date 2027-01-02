@@ -1,6 +1,6 @@
 # Cuttlefish: Product Spec
 
-*Version 0.14, December 2026.*
+*Version 0.15, January 2027.*
 
 ## 1. Summary
 
@@ -127,7 +127,7 @@ Every ticket gets exactly one outcome:
 - If the model can't carry on, because it declines the work or the conversation grows too long for it, the ticket also moves to *Failed*, saying why. This applies while the acceptance test is being written (7.3) too. The owner can retry it (7.9).
 - **If the system can't run the ticket's work,** for example its isolated environment can't be started or Cuttlefish's own code fails, it keeps trying for a limited time (default: 10 minutes). If that time passes without the work getting any further, the ticket moves to *Failed*, saying what went wrong. This applies in *Specifying*, *Implementing*, *Verifying* and *Re-verifying*. The ticket is badged for the owner as a system fault (7.9), so it isn't mistaken for the agent giving up. The owner can retry it (7.9) once the cause is fixed, as for any *Failed* ticket.
   - While it keeps trying, the ticket stays in its stage and the queue waits behind it: tickets are still worked on one at a time. A fault like this usually affects every ticket, so moving on would only fail the next one too.
-- **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit (7.7).
+- **An attempt is one implement-then-verify cycle.** Rejections don't use up attempts; they have their own limit, and a revision after a rejection starts with a fresh attempt count (7.7).
 - **Tickets are worked on one at a time.** Only one ticket is in *Specifying*, *Implementing*, *Verifying* or *Re-verifying* (7.7) at once.
   - Whenever a ticket needs the agent, it enters *Queued*: after triage, after a rejection, when the owner sends a *Needs owner* ticket back or retries a *Failed* one, and after approval. If the agent is free, it's picked up at once.
   - The queue is first in, first out, ordered by when the ticket joined the queue. A ticket returning after a rejection goes to the back.
@@ -195,7 +195,11 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 - **Reject:** a comment is required. The system classifies the comment:
   - **"The fix is wrong"** (the right bug, but it isn't fixed properly): the ticket returns to *Implementing* with the comment. The acceptance test stays frozen.
   - **"You misunderstood the bug"** (the test captures the wrong behaviour): the ticket returns to *Specifying*, and the agent writes a new acceptance test, which must fail on the original code (7.3).
-  - **Anything else** (for example a new request, a problem with the preview itself, or a comment too vague to act on): the ticket stays in *Preview ready* and is flagged for the owner. The requester is told the owner will review their comment. The owner decides what happens next: treat it as one of the two rejections above, or dismiss it so the requester can decide again.
+  - Either way, the revised attempt starts with its attempt count reset (7.4). The rejection limit (below) bounds the total.
+  - **Anything else** (for example a new request, a problem with the preview itself, or a comment too vague to act on): the ticket stays in *Preview ready* and is flagged for the owner. The requester is told the owner will review their comment. Until the owner acts, only the owner can decide, in every approval mode. The owner chooses one of:
+    - treat it as one of the two rejections above, optionally with a note for the agent;
+    - approve the change anyway;
+    - dismiss it, with a message telling the requester why. The requester can then decide again.
   - The classification and its reason are recorded on the timeline. The owner can override it until the agent starts the new run: a ticket queued for *Implementing* can be switched to *Specifying*, or the other way. Once the run has started, the owner can still cancel the ticket or decide on the next preview.
 - After a set number of rejections (default: 2), whichever route they took, the ticket becomes *Rejected (final)* and is flagged for the owner. A comment classified as *anything else* doesn't count unless the owner reclassifies it as one of the two rejections.
 - Nothing is merged or deployed unless the owner merges the pull request.
@@ -219,7 +223,7 @@ If verification fails, the ticket returns to *Implementing*, which counts as one
 - Retry a *Failed* ticket. It returns to *Implementing* with its attempt count reset, or to *Specifying* if it failed before its acceptance test was written, or to *Re-verifying* if it failed there (its approval stands). Spend already used carries over, so if the ticket failed on spend, the owner raises its spend limit when retrying.
 - Configure attempt limits, spend limits, how long the system keeps trying work it can't run (7.4), preview expiry, the rejection limit, the approval mode, the approval timeout and the large-change threshold.
 - Approve or reject tickets in *Expired, no response* on the requester's behalf.
-- Resolve rejection comments flagged as neither "fix is wrong" nor "misunderstood the bug" (7.7).
+- Resolve rejection comments flagged as neither "fix is wrong" nor "misunderstood the bug": treat one as a rejection, approve anyway, or dismiss it with a message to the requester (7.7).
 
 ## 8. Ticket states
 

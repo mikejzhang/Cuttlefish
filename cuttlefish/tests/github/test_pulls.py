@@ -49,7 +49,7 @@ async def test_an_approved_ticket_gets_one_pull_request_with_everything_in_7_7(
     body = pull["body"]
     assert SUMMARY in body
     assert TEST.content.strip() in body  # the acceptance test
-    assert "http://localhost:5173/tickets/1" in body  # the ticket and its timeline
+    assert "https://cuttlefish.example/tickets/1" in body  # the ticket and its timeline
     assert "Total cost: $1.23" in body
     assert "Large change" not in body
     # The branch holds the change as one commit on the approved base.
