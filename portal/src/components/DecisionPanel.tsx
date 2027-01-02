@@ -1,10 +1,18 @@
-// Deciding on a verified change (spec 7.7, PLAN.md interface L): who decides, the reject
-// form, the owner's view of a flagged comment, switching a queued rejection's route, and
-// the rejections so far. What the viewer may do comes from the API's `/decision`.
+// Deciding on a verified change (spec 7.7, PLAN.md interface L): who decides, approve and
+// the reject form, the large-change mark, the owner's view of a flagged comment, switching
+// a queued rejection's route, and the rejections so far. What the viewer may do comes
+// from the API's `/decision`.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 
-import { api, type Decision, type RejectionView, type Resolution, type TicketDetail } from "../api";
+import {
+  api,
+  type ChangeSize,
+  type Decision,
+  type RejectionView,
+  type Resolution,
+  type TicketDetail,
+} from "../api";
 import { formatDateTime } from "../format";
 
 const CLASSIFICATIONS: Record<NonNullable<RejectionView["classification"]>, string> = {
@@ -43,13 +51,18 @@ export function DecisionPanel({ ticket }: { ticket: TicketDetail }) {
     <section className="controls" aria-labelledby="decision-heading">
       <h2 id="decision-heading">Decision</h2>
       {data.who_decides && <p>{data.who_decides}</p>}
+      {data.change_size && <Size size={data.change_size} />}
       {(data.rejections_used > 0 || data.can_reject) && (
         <p className="muted">
           Rejections: {data.rejections_used} of {data.rejection_limit}. At the limit the ticket is rejected for good.
         </p>
       )}
-      {data.can_reject && <RejectForm ticketId={ticket.id} />}
-      {data.can_resolve && flagged && <FlaggedComment ticketId={ticket.id} rejection={flagged} />}
+      {(data.can_approve || data.can_reject) && (
+        <Decide ticketId={ticket.id} canApprove={data.can_approve} canReject={data.can_reject} />
+      )}
+      {data.can_resolve && flagged && (
+        <FlaggedComment ticketId={ticket.id} rejection={flagged} canApprove={data.can_approve} />
+      )}
       {data.can_reroute && <Reroute ticket={ticket} />}
       <History decision={data} />
     </section>
@@ -67,7 +80,54 @@ function useDecisionMutation<T>(run: (value: T) => Promise<unknown>, onDone: () 
   });
 }
 
-function RejectForm({ ticketId }: { ticketId: number }) {
+/** The change's size, and a prominent warning when it is large (7.7). */
+function Size({ size }: { size: ChangeSize }) {
+  const counted = `${plural(size.files, "file")} and ${plural(size.lines, "line")} changed, not counting the acceptance test.`;
+  if (!size.large) return <p className="muted">{counted}</p>;
+  return (
+    <div className="evidence" role="note" aria-label="Large change">
+      <h3>
+        <span className="tag system-fault">Large change</span>
+      </h3>
+      <p>
+        {counted} That is more than {plural(size.large_change_files, "file")} or {plural(size.large_change_lines, "line")}
+        , your threshold for a large change.
+      </p>
+      <p>Review it carefully: a large fix for a small bug can mean the agent rewrote or removed more than it should.</p>
+    </div>
+  );
+}
+
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function ApproveButton({ ticketId, label = "Approve" }: { ticketId: number; label?: string }) {
+  const approve = useDecisionMutation(
+    () => api.approve(ticketId),
+    () => undefined,
+  );
+  return (
+    <>
+      <button
+        type="button"
+        disabled={approve.isPending}
+        onClick={() => {
+          approve.mutate(undefined);
+        }}
+      >
+        {approve.isPending ? "Approving…" : label}
+      </button>
+      {approve.error && (
+        <p className="error" role="alert">
+          Couldn't approve: {approve.error.message}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Decide({ ticketId, canApprove, canReject }: { ticketId: number; canApprove: boolean; canReject: boolean }) {
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState("");
   const reject = useDecisionMutation(
@@ -80,17 +140,25 @@ function RejectForm({ ticketId }: { ticketId: number }) {
 
   return (
     <>
+      {canApprove && (
+        <p className="hint">
+          Approving re-checks the change on the latest code, then opens a pull request for the owner to merge.
+        </p>
+      )}
       <div className="control-buttons">
-        <button
-          type="button"
-          className="secondary"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          Reject
-        </button>
+        {canApprove && <ApproveButton ticketId={ticketId} />}
+        {canReject && (
+          <button
+            type="button"
+            className="secondary"
+            aria-expanded={open}
+            onClick={() => {
+              setOpen(!open);
+            }}
+          >
+            Reject
+          </button>
+        )}
       </div>
       {open && (
         <TextForm
@@ -122,7 +190,13 @@ const RESOLVE_CHOICES: { choice: ResolveChoice; label: string }[] = [
   { choice: "dismiss", label: "Dismiss" },
 ];
 
-function FlaggedComment({ ticketId, rejection }: { ticketId: number; rejection: RejectionView }) {
+interface FlaggedProps {
+  ticketId: number;
+  rejection: RejectionView;
+  canApprove: boolean;
+}
+
+function FlaggedComment({ ticketId, rejection, canApprove }: FlaggedProps) {
   const [choice, setChoice] = useState<ResolveChoice | null>(null);
   const [text, setText] = useState("");
   const resolve = useDecisionMutation(
@@ -139,8 +213,12 @@ function FlaggedComment({ ticketId, rejection }: { ticketId: number; rejection: 
       <h3>A comment to review</h3>
       <blockquote>{rejection.comment}</blockquote>
       {rejection.classification_reason && <p className="muted">{rejection.classification_reason}</p>}
-      <p>Until you act, only you can decide. Treat it as one of the two rejections, or dismiss it and say why.</p>
+      <p>
+        Until you act, only you can decide. Treat it as one of the two rejections, dismiss it and say why, or approve the
+        change anyway.
+      </p>
       <div className="control-buttons">
+        {canApprove && <ApproveButton ticketId={ticketId} label="Approve anyway" />}
         {RESOLVE_CHOICES.map((each) => (
           <button
             key={each.choice}

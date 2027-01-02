@@ -32,12 +32,14 @@ const DECISION: Decision = {
   state: "preview_ready",
   approval_mode: "requester_confirms",
   who_decides: "The person who reported the bug decides.",
+  can_approve: false,
   can_reject: false,
   can_resolve: false,
   can_reroute: false,
   rejections_used: 0,
   rejection_limit: 2,
   rejections: [],
+  change_size: null,
 };
 
 const FLAGGED: RejectionView = {
@@ -93,12 +95,47 @@ describe("the decision panel", () => {
     });
   });
 
-  it("offers no reject form to someone who doesn't decide", async () => {
+  it("offers no approve or reject to someone who doesn't decide", async () => {
     stubApi(REQUESTER, api(TICKET, DECISION));
     renderRoute("/tickets/7");
 
     const panel = await screen.findByRole("region", { name: "Decision" });
     expect(within(panel).queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("puts approve beside reject for whoever may decide, and approves in one click", async () => {
+    const sent: Sent[] = [];
+    stubApi(REQUESTER, api(TICKET, { ...DECISION, can_approve: true, can_reject: true }, sent));
+    renderRoute("/tickets/7");
+
+    const panel = await screen.findByRole("region", { name: "Decision" });
+    expect(within(panel).getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(within(panel).getByText(/re-checks the change on the latest code/)).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: "Approve" }));
+
+    await waitFor(() => {
+      expect(sent).toEqual([{ path: "/api/tickets/7/approve", body: {} }]);
+    });
+  });
+
+  it("marks a large change prominently for the owner", async () => {
+    const size = { files: 7, lines: 312, large: true, large_change_files: 5, large_change_lines: 150 };
+    stubApi(OWNER, api(TICKET, { ...DECISION, who_decides: "The owner decides.", change_size: size }));
+    renderRoute("/tickets/7");
+
+    const mark = await screen.findByRole("note", { name: "Large change" });
+    expect(within(mark).getByText(/7 files and 312 lines changed, not counting the acceptance test/)).toBeInTheDocument();
+    expect(within(mark).getByText(/more than 5 files or 150 lines/)).toBeInTheDocument();
+  });
+
+  it("gives a change under the threshold its size without the warning", async () => {
+    const size = { files: 1, lines: 2, large: false, large_change_files: 5, large_change_lines: 150 };
+    stubApi(OWNER, api(TICKET, { ...DECISION, who_decides: "The owner decides.", change_size: size }));
+    renderRoute("/tickets/7");
+
+    expect(await screen.findByText("1 file and 2 lines changed, not counting the acceptance test.")).toBeInTheDocument();
+    expect(screen.queryByRole("note", { name: "Large change" })).not.toBeInTheDocument();
   });
 
   it("shows nothing when no decision is due and none was made", async () => {
@@ -132,6 +169,19 @@ describe("the decision panel", () => {
           body: { route: "dismiss", message: "Please file it as a new request." },
         },
       ]);
+    });
+  });
+
+  it("lets the owner approve anyway over a flagged comment", async () => {
+    const sent: Sent[] = [];
+    stubApi(OWNER, api(TICKET, { ...DECISION, can_approve: true, can_resolve: true, rejections: [FLAGGED] }, sent));
+    renderRoute("/tickets/7");
+
+    const review = await screen.findByRole("group", { name: "Comment to review" });
+    await userEvent.click(within(review).getByRole("button", { name: "Approve anyway" }));
+
+    await waitFor(() => {
+      expect(sent).toEqual([{ path: "/api/tickets/7/approve", body: {} }]);
     });
   });
 
