@@ -69,7 +69,7 @@ export function IntakeForm() {
             Couldn't send the report: {otherError.message}
           </p>
         )}
-        <button type="submit" disabled={submit.isPending}>
+        <button type="submit" disabled={submit.isPending} aria-busy={submit.isPending}>
           {submit.isPending ? "Sending…" : "Send report"}
         </button>
       </form>

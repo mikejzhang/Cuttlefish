@@ -8,6 +8,7 @@
   --accent-ink: #ffffff;
   --error: #a11d1d;
   --owner: #fff7e6;
+  --image-outline: oklch(0 0 0 / 0.1);
   color-scheme: light dark;
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
@@ -25,6 +26,7 @@
     --accent-ink: #0e171c;
     --error: #ff8a8a;
     --owner: #2c2618;
+    --image-outline: oklch(1 0 0 / 0.1);
   }
 }
 
@@ -57,6 +59,8 @@ h2 { font-size: 1.15rem; margin: 2rem 0 0.75rem; }
 
 .heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .filter select, input, textarea, button { font: inherit; }
+button[disabled] { opacity: 0.6; cursor: not-allowed; }
+button[aria-busy="true"] { cursor: progress; }
 
 table.tickets { width: 100%; border-collapse: collapse; background: var(--paper); }
 .tickets th, .tickets td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
@@ -81,14 +85,13 @@ table.tickets { width: 100%; border-collapse: collapse; background: var(--paper)
   justify-self: start; padding: 0.6rem 1.2rem; border: 0; border-radius: 6px;
   background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer;
 }
-.intake button[disabled] { opacity: 0.7; cursor: progress; }
 
 .breadcrumb { margin: 0 0 0.5rem; color: var(--muted); }
 .status-line { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .triage-reason { padding: 0.6rem 0.8rem; background: var(--paper); border-left: 3px solid var(--accent); }
 .owner-panel { margin-top: 1rem; padding: 0.75rem 1rem; background: var(--owner); border: 1px solid var(--line); border-radius: 6px; }
 .owner-panel p { margin: 0.25rem 0; }
-.screenshot { max-width: 100%; max-height: 24rem; margin-top: 0.5rem; border: 1px solid var(--line); }
+.screenshot { max-width: 100%; max-height: 24rem; margin-top: 0.5rem; outline: 1px solid var(--image-outline); outline-offset: -1px; }
 
 .report { margin: 0; display: grid; gap: 0.75rem; }
 .report dt { font-weight: 600; }
@@ -122,7 +125,6 @@ button.secondary[aria-expanded="true"] { border-color: var(--accent); }
   justify-self: start; padding: 0.5rem 1rem; border: 0; border-radius: 6px;
   background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer;
 }
-.control-form button[disabled] { opacity: 0.6; cursor: not-allowed; }
 
 .explanation { margin: 0.75rem 0 0; }
 table.stages { border-collapse: collapse; background: var(--paper); min-width: 20rem; }

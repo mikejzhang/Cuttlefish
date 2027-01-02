@@ -62,7 +62,7 @@ export function ResubmitForm({ ticket }: { ticket: TicketDetail }) {
             Couldn't send it: {otherError.message}
           </p>
         )}
-        <button type="submit" disabled={resubmit.isPending}>
+        <button type="submit" disabled={resubmit.isPending} aria-busy={resubmit.isPending}>
           {resubmit.isPending ? "Sending…" : "Send again"}
         </button>
       </form>

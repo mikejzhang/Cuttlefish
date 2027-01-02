@@ -43,6 +43,25 @@ describe("pausing the pipeline", () => {
     expect(put?.[1]?.body).toBe(JSON.stringify({ paused: true }));
   });
 
+  it("marks the button busy while the change is being sent", async () => {
+    const fetchMock = stubApi(OWNER, noTickets, pipeline(false));
+    const answer = fetchMock.getMockImplementation();
+    if (!answer) throw new Error("stubApi should set an implementation");
+    fetchMock.mockImplementation((input, init) =>
+      init?.method === "PUT" ? new Promise<Response>(() => undefined) : answer(input, init),
+    );
+    renderRoute("/");
+
+    const button = await screen.findByRole("button", { name: "Pause Cuttlefish" });
+    expect(button).not.toHaveAttribute("aria-busy", "true");
+    await userEvent.click(button);
+
+    await waitFor(() => {
+      expect(button).toBeDisabled();
+    });
+    expect(button).toHaveAttribute("aria-busy", "true");
+  });
+
   it("lets the owner resume it", async () => {
     stubApi(OWNER, noTickets, pipeline(true));
     renderRoute("/");
