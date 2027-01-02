@@ -147,6 +147,22 @@ export type Resolution =
   | { route: "implement" | "specify"; note?: string }
   | { route: "dismiss"; message: string };
 
+/** A ticket's latest preview: a running copy of the app with the fix (7.6). */
+export type PreviewState = "none" | "requested" | "starting" | "running" | "stopped" | "failed";
+
+export interface Preview {
+  state: PreviewState;
+  open_url: string | null; // the link that signs the visitor in; set while it runs
+  address: string | null;
+  started_at: string | null;
+  ready_at: string | null;
+  expires_at: string | null;
+  stopped_at: string | null;
+  stop_reason: string | null; // in plain words
+  can_recreate: boolean;
+  error: string | null; // owner only: why it failed
+}
+
 export interface FieldError {
   field: string;
   message: string;
@@ -259,6 +275,8 @@ export const api = {
     sendJson<RejectionView>(`/api/tickets/${id}/rejections/${rejectionId}/resolve`, "POST", resolution),
   reroute: (id: number, stage: "implement" | "specify", note: string) =>
     sendJson<RejectionView>(`/api/tickets/${id}/reroute`, "POST", { stage, note }),
+  preview: (id: number) => request<Preview>(`/api/tickets/${id}/preview`),
+  recreatePreview: (id: number) => sendJson<Preview>(`/api/tickets/${id}/preview`, "POST", {}),
 
   /** The ticket's live stream (server-sent events), starting after the given event. */
   ticketEventsUrl: (id: number, after: number) => `/api/tickets/${id}/events?after=${after}`,

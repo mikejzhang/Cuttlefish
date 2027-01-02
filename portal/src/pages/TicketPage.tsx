@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import { api, ApiError, type TicketDetail } from "../api";
 import { DecisionPanel } from "../components/DecisionPanel";
+import { PreviewPanel } from "../components/Preview";
 import { ResubmitForm } from "../components/ResubmitForm";
 import { SystemFaultTag } from "../components/SystemFaultTag";
 import { AcceptanceTestPanel, EvidencePanel, StageTimes } from "../components/RunDetails";
@@ -55,6 +56,7 @@ export function TicketPage() {
 
       <OwnerPanel ticket={data} />
       <EvidencePanel evidence={data.needs_owner_evidence} />
+      <PreviewPanel ticket={data} />
       <TicketControls ticket={data} />
       {data.actions.includes("resubmit") && <ResubmitForm ticket={data} />}
       <DecisionPanel ticket={data} />
