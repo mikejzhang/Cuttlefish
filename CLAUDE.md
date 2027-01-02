@@ -46,7 +46,7 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | Lint | `uv run ruff check` |
 | Format | `uv run ruff format` |
 | Type check | `uv run pyright` |
-| Start local Postgres and Jaeger (from the repo root) | `docker compose -f deploy/compose.dev.yml up -d --wait` |
+| Start local Postgres, Jaeger and Traefik (from the repo root) | `docker compose -f deploy/compose.dev.yml up -d --wait` |
 | Stop it (data is kept in a volume) | `docker compose -f deploy/compose.dev.yml down` |
 | Test (needs Postgres running; a new random order each run, seed printed at the top) | `uv run pytest` |
 | Test on several workers at once, as CI does | `uv run pytest -m "not docker" -n 4` |
@@ -73,6 +73,9 @@ Add each command here as it is created. Python commands run from `cuttlefish/` (
 | GitHub tests only (a fake GitHub: httpx's mock transport and a local bare repository; no network) | `uv run pytest tests/github` |
 | Set up the GitHub App on a target app's repository, and the settings the API needs for it | [docs/github-app-setup.md](docs/github-app-setup.md) |
 | List and remove leftover sandbox containers | `docker ps -a --filter label=cuttlefish.sandbox`, then `docker rm -f <names>` |
+| Previews: the worker starts one for each ticket in *Preview ready* (needs Docker and Traefik from the Compose file); open it from the ticket page | It is at `http://preview-<ticket>.<database name, _ as ->.localhost:8080`; Traefik's port is `CUTTLEFISH_PREVIEW_PORT`, and it asks the API on `CUTTLEFISH_API_PORT` about each request |
+| Preview tests only (the Docker ones need what the sandbox tests need, and Traefik running) | `uv run pytest tests/previews -m "not docker"`, and `-m docker` |
+| List and remove leftover preview containers | `docker ps -a --filter label=cuttlefish.preview`, then `docker rm -f <names>` |
 
 CI (`.github/workflows/ci.yml`) runs on every pull request, with Postgres as a service container. Its first job runs lint, format check, type check and the tests that don't need Docker, twice in the same random order: on one worker, then on 4 at once. Every test must pass and end the same way in both runs (`tests/results.py`). Its Docker job restores or builds the sandbox image and runs the tests marked `docker` on 2 workers against the stand-in at the pinned commit; after a failure it reruns the failed tests alone, to tell a real bug from a collision. Tests run with an empty `HOME`. `.github/workflows/nightly.yml` runs every test on main both ways each night, the Docker tests included, and opens or updates an issue when any test fails or differs.
 

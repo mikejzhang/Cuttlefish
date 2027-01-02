@@ -11,7 +11,6 @@ Only the worker starts and stops previews; only it has Docker access.
 """
 
 from cuttlefish.previews.container import (
-    APP_PORT,
     PREVIEW_LABEL,
     PreviewError,
     PreviewHealth,
@@ -26,6 +25,7 @@ from cuttlefish.previews.container import (
 )
 from cuttlefish.previews.data import PreviewDataSource, SeedData
 from cuttlefish.previews.names import preview_address
+from cuttlefish.previews.routing import APP_PORT
 
 __all__ = [
     "APP_PORT",

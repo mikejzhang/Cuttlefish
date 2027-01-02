@@ -28,6 +28,7 @@ def options(settings: Settings | None = None, data: Any = None) -> dict[str, Any
     return container_options(
         name="cuttlefish-preview-x-1-abcdef",
         ticket_id=1,
+        address="preview-1.cuttlefish.localhost",
         commit="c" * 40,
         folder=Path("/work/ticket-1/previews/x"),
         config=CONFIG,

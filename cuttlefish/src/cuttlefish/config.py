@@ -153,6 +153,21 @@ class Settings(BaseSettings):
     preview_cpus: float = 1.0
     preview_pids: int = 512
     preview_tmp_size: str = "1g"
+    # At most this many previews run at once; starting another stops the oldest (7.6).
+    preview_limit: int = 3
+    # How visitors reach previews through Traefik: `http://<address>:8080` in
+    # development (deploy/compose.dev.yml); unset the port for 80 or 443.
+    preview_scheme: Literal["http", "https"] = "http"
+    preview_public_port: int | None = 8080
+    # Where Traefik reaches the API to check each preview request (forward auth). Unset,
+    # it is this API's port on the Docker host.
+    preview_auth_url: str | None = None
+    # How long the link from the portal to a preview is valid: just long enough for the
+    # redirect, since it travels in a URL.
+    preview_token_ttl_s: int = 60
+    # The portal's address, where a visitor without a valid preview cookie is sent.
+    # Unset, it is this API's own address.
+    portal_url: str | None = None
 
     @property
     def database_name(self) -> str:
