@@ -53,8 +53,10 @@ async def refresh_mirror(settings: Settings, *, app: GitHubApp | None = None) ->
             mirror.mkdir(parents=True, exist_ok=True)
             await git("init", "--quiet", "--bare", cwd=mirror)
         ref = f"refs/heads/{branch}"
+        # --update-shallow: from a shallow source (never GitHub, but a test's copy of a
+        # shallow checkout), git would otherwise drop the branch and still succeed.
         await git_with_token(
-            "fetch", "--quiet", "--no-tags", "--", url, f"+{ref}:{ref}",
+            "fetch", "--quiet", "--no-tags", "--update-shallow", "--", url, f"+{ref}:{ref}",
             cwd=mirror, token=await app.token(),
         )  # fmt: skip
         await git("symbolic-ref", "HEAD", ref, cwd=mirror)
