@@ -243,10 +243,10 @@ Postgres holds everything durable ([ADR-0003](adr/0003-postgres-system-of-record
 | Triage (7.2) | One model call, not queued; result and reason recorded | Worker (triage loop) |
 | Queue (7.4) | *Queued, to specify*; claimed when the agent is free | Worker (agent loop) |
 | Specify (7.3) | `specify_graph`; test must fail on the base commit; test frozen in `acceptance_tests` | Worker, sandbox |
-| Implement ⇄ Verify (7.4, 7.5) | `implement_graph`; commit after each change; verify runs the 4 checks | Worker, sandbox |
+| Implement ⇄ Verify (7.4, 7.5) | `implement_graph`; commit after each change; verify runs the 4 checks; on *Preview ready*, the change's size goes in an owner-only `change_size` event, so the ticket page can mark a large change | Worker, sandbox |
 | Preview (7.6) | Preview container started; link on the ticket | Worker, Traefik |
-| Decide (7.7) | Approve or reject, by whoever the approval mode names. The API records a rejection comment as waiting; the worker's decision loop classifies it with one model call, since only the worker holds the model key, and sends the ticket back (*Queued*, the comment as the move's reason) or flags the comment for the owner, who settles it in the portal | Portal, API, worker |
-| Re-verify (7.7) | API fetches latest code into the mirror → *Queued, to re-verify* → *Re-verifying*: rebase and the 4 checks | API, worker |
+| Decide (7.7) | Approve or reject, by whoever the approval mode names. The API records a rejection comment as waiting; the worker's decision loop classifies it with one model call, since only the worker holds the model key, and sends the ticket back (*Queued*, the comment as the move's reason) or flags the comment for the owner, who settles it in the portal. Approving, allowed once no comment is being read (the owner may approve over a flagged one), goes on to re-verify | Portal, API, worker |
+| Re-verify (7.7) | `POST /approve`: the API fetches the latest code into the mirror (if GitHub can't be reached, nothing moves and the approver tries again) → *Queued, to re-verify* → *Re-verifying*: rebase and the 4 checks | API, worker |
 | Approved (7.7) | API pushes the branch and opens the PR with summary, test, links, cost and large-change flag | API, GitHub |
 | Close (7.7) | Webhook → *Merged* or *Not merged* | API |
 

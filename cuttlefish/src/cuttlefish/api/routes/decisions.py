@@ -1,11 +1,17 @@
-"""Deciding on a verified change (spec 7.7): reject, settle a flagged comment, switch a
-rejection's route, and what the ticket page shows (PLAN.md interfaces K and L).
+"""Deciding on a verified change (spec 7.7): approve, reject, settle a flagged comment,
+switch a rejection's route, and what the ticket page shows (PLAN.md interfaces K and L).
 
 **Who decides (interface K).** From *Preview ready*, the owner's approval mode says who:
 *requester confirms*, the ticket's requester; *owner decides alone*, the owner; *either
 can approve*, either of them. From *Expired, no response*, and while a rejection
 comment is flagged for the owner, only the owner decides, in every mode (spec 0.15).
 Anyone else gets 403; a ticket in the wrong state, or with a comment still open, 409.
+
+**Approving** brings the API's mirror of the target app up to date (interface G), then
+queues the ticket for *Re-verifying* on that latest code. If GitHub can't be reached,
+the ticket stays where it is and the approver can try again. While the pipeline is
+paused, an approved ticket waits in the queue (7.9). The owner may approve while a
+comment is flagged for them, which settles the comment.
 
 **Rejecting** records the comment, redacted like a report (spec 9), as a `rejections`
 row *waiting* for the worker's decision loop to classify it; the ticket doesn't move
@@ -14,11 +20,15 @@ flags the comment for the owner (`cuttlefish.worker.decisions`).
 
 **The owner settles a flagged comment**: as one of the two rejections, with an optional
 note for the agent; or by dismissing it with a message telling the requester why, so
-they can decide again. Approving anyway arrives with the approve route (task 4.5).
+they can decide again; or by approving the change anyway.
 
 **The owner switches a rejection's route** (*Queued* → *Queued*, section 8) while the
 ticket waits in the queue because of it. Once the agent claims it, the move is refused:
 `transition()` locks the ticket's row, so the claim and the switch can't interleave.
+
+**The change's size** is recorded by the worker when the ticket reaches *Preview ready*,
+in an owner-visible `change_size` event (interface H). The owner's view of the decision
+carries it, so the ticket page can mark a large change prominently.
 
 Every change is written with a timeline event, so the live stream refreshes the page
 (interface L).
@@ -37,20 +47,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from cuttlefish.api.deps import CurrentUser, DbSession, Owner, ServicesDep
 from cuttlefish.db.models import (
     ApprovalMode,
+    OwnerSettings,
     Rejection,
     RejectionClass,
     RejectionStatus,
     Ticket,
     TicketTransition,
+    TimelineEvent,
     User,
     UserRole,
     Visibility,
 )
+from cuttlefish.github.app import GitHubError
+from cuttlefish.github.mirror import refresh_mirror
 from cuttlefish.lifecycle.settings import load_owner_settings
 from cuttlefish.lifecycle.states import Actor, Stage, State
 from cuttlefish.lifecycle.transitions import transition
+from cuttlefish.sandbox.git import GitError
 from cuttlefish.tracing import record_step
-from cuttlefish.worker.agent import DECIDING_STATES
+from cuttlefish.worker.agent import CHANGE_SIZE_EVENT, DECIDING_STATES
 from cuttlefish.worker.decisions import locked_ticket, settle
 
 router = APIRouter(prefix="/api")
@@ -104,23 +119,83 @@ class RejectionView(BaseModel):
     settled_at: datetime | None
 
 
+class ChangeSizeView(BaseModel):
+    """The verified change's size, without the acceptance tests folder (7.7)."""
+
+    files: int
+    lines: int  # added plus removed
+    large: bool
+    # The owner's threshold when the size was measured.
+    large_change_files: int
+    large_change_lines: int
+
+
 class Decision(BaseModel):
     """What the ticket page shows about deciding on the change (interface L)."""
 
     state: State
     approval_mode: ApprovalMode
     who_decides: str | None  # in words, while a decision is due
+    can_approve: bool
     can_reject: bool
     can_resolve: bool  # the owner, with a flagged comment
     can_reroute: bool  # the owner, while a rejection waits in the queue
     rejections_used: int
     rejection_limit: int
     rejections: list[RejectionView]  # oldest first
+    change_size: ChangeSizeView | None  # the owner's, while a decision is due
 
 
 @router.get("/tickets/{ticket_id}/decision")
 async def get_decision(ticket_id: int, user: CurrentUser, db: DbSession) -> Decision:
-    ticket = await _ticket(db, ticket_id)
+    return await _decision(db, await _ticket(db, ticket_id), user)
+
+
+@router.post("/tickets/{ticket_id}/approve")
+async def approve(
+    ticket_id: int, user: CurrentUser, services: ServicesDep, db: DbSession
+) -> Decision:
+    """Approve the change (7.7): queue it for *Re-verifying* on the latest code."""
+    await _check_approve(db, await _ticket(db, ticket_id), user)
+    await db.commit()  # hold no transaction open while GitHub is called
+    try:
+        head = await refresh_mirror(services.settings, app=services.github)
+    except (GitHubError, GitError) as error:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "Couldn't fetch the latest code from GitHub, so the change wasn't approved. "
+            "Try again in a moment.",
+        ) from error
+
+    ticket = await _locked(db, ticket_id)  # checked again under the lock, freshly read
+    flagged = await _check_approve(db, ticket, user)
+    actor = Actor.OWNER if user.role is UserRole.OWNER else Actor.REQUESTER
+    if flagged is not None:
+        flagged.status = RejectionStatus.DISMISSED
+        flagged.settled_at = datetime.now(UTC)
+        with record_step(
+            db, ticket_id, "rejection_dismissed",
+            "The owner approved the change without acting on the rejection comment",
+            Visibility.REQUESTER, {"rejection_id": flagged.id, "approved": True},
+        ):  # fmt: skip
+            pass
+    by = "the owner" if actor is Actor.OWNER else "the person who reported the bug"
+    await transition(
+        db, ticket, State.QUEUED, f"Approved by {by}", actor, queued_for=Stage.RE_VERIFY
+    )
+    if head is not None:
+        with record_step(
+            db, ticket_id, "mirror_refreshed",
+            f"The latest code, {head[:12]}, will be used to re-verify the change",
+            Visibility.OWNER, {"commit": head},
+        ):  # fmt: skip
+            pass
+    await db.commit()
+    return await _decision(db, ticket, user)
+
+
+async def _decision(db: AsyncSession, ticket: Ticket, user: User) -> Decision:
+    ticket_id = ticket.id
     settings = await load_owner_settings(db)
     rejections = list(
         (
@@ -132,10 +207,14 @@ async def get_decision(ticket_id: int, user: CurrentUser, db: DbSession) -> Deci
     open_one = next((each for each in rejections if each.status in OPEN), None)
     is_owner = user.role is UserRole.OWNER
     deciding = ticket.state in DECIDING_STATES
+    flagged = open_one is not None and open_one.status is RejectionStatus.FLAGGED
     return Decision(
         state=ticket.state,
         approval_mode=settings.approval_mode,
         who_decides=_who_decides(ticket, settings.approval_mode, open_one) if deciding else None,
+        can_approve=deciding
+        and (open_one is None or flagged)
+        and _may_decide(user, ticket, settings.approval_mode, flagged=flagged),
         can_reject=deciding
         and open_one is None
         and _may_decide(user, ticket, settings.approval_mode, flagged=False),
@@ -146,6 +225,28 @@ async def get_decision(ticket_id: int, user: CurrentUser, db: DbSession) -> Deci
         rejections_used=ticket.rejections,
         rejection_limit=settings.rejection_limit,
         rejections=[_view(each, is_owner) for each in rejections],
+        change_size=await _change_size(db, ticket, settings) if is_owner and deciding else None,
+    )
+
+
+async def _change_size(
+    db: AsyncSession, ticket: Ticket, settings: OwnerSettings
+) -> ChangeSizeView | None:
+    """The size recorded when the ticket last reached *Preview ready*."""
+    data = await db.scalar(
+        select(TimelineEvent.data)
+        .where(TimelineEvent.ticket_id == ticket.id, TimelineEvent.kind == CHANGE_SIZE_EVENT)
+        .order_by(TimelineEvent.id.desc())
+        .limit(1)
+    )
+    if data is None:
+        return None
+    return ChangeSizeView(
+        files=data["files_changed"],
+        lines=data["lines_changed"],
+        large=data["large"],
+        large_change_files=data.get("large_change_files", settings.large_change_files),
+        large_change_lines=data.get("large_change_lines", settings.large_change_lines),
     )
 
 
@@ -291,6 +392,22 @@ async def _check_reject(db: AsyncSession, ticket: Ticket, user: User) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Can't reject a ticket that is {state}")
     if open_one is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "A rejection comment is already open")
+
+
+async def _check_approve(db: AsyncSession, ticket: Ticket, user: User) -> Rejection | None:
+    """Refuse an approval interface K doesn't allow; return the flagged comment the
+    owner's approval settles, if any."""
+    mode = (await load_owner_settings(db)).approval_mode
+    open_one = await _open(db, ticket.id)
+    flagged = open_one if open_one and open_one.status is RejectionStatus.FLAGGED else None
+    if not _may_decide(user, ticket, mode, flagged=flagged is not None):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You don't decide on this ticket's change")
+    if ticket.state not in DECIDING_STATES:
+        state = ticket.state.value.replace("_", " ")
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Can't approve a ticket that is {state}")
+    if open_one is not None and flagged is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A rejection comment is being read")
+    return flagged
 
 
 async def _open(db: AsyncSession, ticket_id: int) -> Rejection | None:

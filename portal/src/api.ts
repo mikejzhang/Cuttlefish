@@ -131,16 +131,27 @@ export interface RejectionView {
 
 /** Deciding on a verified change (7.7): who decides, what the viewer may do, and the
  * rejections so far. */
+/** The verified change's size, without the acceptance test (7.7). The owner's only. */
+export interface ChangeSize {
+  files: number;
+  lines: number;
+  large: boolean;
+  large_change_files: number;
+  large_change_lines: number;
+}
+
 export interface Decision {
   state: string;
   approval_mode: "requester_confirms" | "owner_alone" | "either";
   who_decides: string | null;
+  can_approve: boolean;
   can_reject: boolean;
   can_resolve: boolean;
   can_reroute: boolean;
   rejections_used: number;
   rejection_limit: number;
   rejections: RejectionView[];
+  change_size: ChangeSize | null;
 }
 
 export type Resolution =
@@ -281,6 +292,7 @@ export const api = {
   resubmit: (id: number, form: FormData) => submitForm<Done>(`/api/tickets/${id}/resubmit`, form),
 
   decision: (id: number) => request<Decision>(`/api/tickets/${id}/decision`),
+  approve: (id: number) => sendJson<Decision>(`/api/tickets/${id}/approve`, "POST", {}),
   reject: (id: number, comment: string) =>
     sendJson<RejectionView>(`/api/tickets/${id}/reject`, "POST", { comment }),
   resolve: (id: number, rejectionId: number, resolution: Resolution) =>

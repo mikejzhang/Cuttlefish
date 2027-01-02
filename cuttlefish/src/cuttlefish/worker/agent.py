@@ -42,6 +42,7 @@ from opentelemetry.context import Context
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from cuttlefish.changes import ChangeSize, change_size, is_large
 from cuttlefish.config import Settings
 from cuttlefish.db.models import (
     AcceptanceTest,
@@ -108,6 +109,8 @@ FAILED_REASON = (
 # Where a person decides on a verified change (7.7); a move into *Queued* from one of
 # these is a rejection, whose reason is the comment.
 DECIDING_STATES = frozenset({State.PREVIEW_READY, State.EXPIRED_NO_RESPONSE})
+# The owner-visible event recording a verified change's size (7.7, interface H).
+CHANGE_SIZE_EVENT = "change_size"
 
 type Graph = CompiledStateGraph[StageState, StageContext, StageState, StageState]
 
@@ -346,7 +349,7 @@ async def _drive(
     outcome = values.get("outcome")
     if outcome is None:
         raise RuntimeError(f"Ticket {ticket_id}: the {spec.name} graph ended without an outcome")
-    await _apply(deps, ticket_id, spec, outcome, values)
+    await _apply(deps, ticket_id, spec, outcome, values, context.copy)
 
 
 async def _step(
@@ -388,15 +391,22 @@ async def _after_verify(deps: WorkerDeps, ticket_id: int, values: StageState) ->
 
 
 async def _apply(
-    deps: WorkerDeps, ticket_id: int, spec: StageSpec, outcome: Outcome, values: StageState
+    deps: WorkerDeps,
+    ticket_id: int,
+    spec: StageSpec,
+    outcome: Outcome,
+    values: StageState,
+    copy: WorkingCopy,
 ) -> None:
     """Turn the run's outcome into one transition (ADR-0004).
 
     The move's reason is shown to the requester. For *Needs owner* and *Failed* it is a
     plain sentence (spec 7.4a, section 8), and the technical summary goes into an
     owner-only event in the same transaction: `needs_owner`, with the accepted evidence,
-    or `stage_failed`, with what was tried.
+    or `stage_failed`, with what was tried. A verified change's size goes into an
+    owner-only `change_size` event with the move to *Preview ready* (7.7).
     """
+    size = await _measure(copy) if outcome["kind"] == "verified" else None
     async with deps.sessions() as session, session.begin():
         ticket = await session.get_one(Ticket, ticket_id)
         if ticket.state not in spec.states:
@@ -425,6 +435,38 @@ async def _apply(
             kind, data = owner_event
             with record_step(session, ticket_id, kind, outcome["summary"], Visibility.OWNER, data):
                 pass
+        if size is not None:
+            await _record_size(session, ticket_id, *size)
+
+
+async def _measure(copy: WorkingCopy) -> tuple[str, ChangeSize]:
+    """The verified commit (interface I: the working copy's `HEAD`) and its change's
+    size from the base commit, without the acceptance tests folder."""
+    head = await copy.head()
+    rules = (await copy.config()).rules
+    size = await change_size(copy.path, copy.base_commit, head, exclude=rules.acceptance_tests_dir)
+    return head, size
+
+
+async def _record_size(session: AsyncSession, ticket_id: int, head: str, size: ChangeSize) -> None:
+    owner = await load_owner_settings(session)
+    large = is_large(size, owner)
+    message = f"The change touches {size.files} files and {size.lines} lines" + (
+        f", more than the {owner.large_change_files} files or {owner.large_change_lines} "
+        "lines that count as large: review it carefully"
+        if large
+        else ""
+    )
+    data = {
+        "commit": head,
+        "files_changed": size.files,
+        "lines_changed": size.lines,
+        "large": large,
+        "large_change_files": owner.large_change_files,
+        "large_change_lines": owner.large_change_lines,
+    }
+    with record_step(session, ticket_id, CHANGE_SIZE_EVENT, message, Visibility.OWNER, data):
+        pass
 
 
 async def _save_tests(
